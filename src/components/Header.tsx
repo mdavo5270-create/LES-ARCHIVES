@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
+import { LogoutButton } from "./LogoutButton";
 
 export async function Header() {
   const user = await getCurrentUser();
@@ -41,14 +42,7 @@ export async function Header() {
                     Admin
                   </Link>
                 )}
-                <form action="/api/auth/logout" method="POST">
-                  <button
-                    type="submit"
-                    className="text-sm text-archive-300 hover:text-white"
-                  >
-                    Déconnexion
-                  </button>
-                </form>
+                <LogoutButton />
               </>
             ) : (
               <>
