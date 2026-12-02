@@ -1,52 +1,147 @@
 /**
- * Module WhatsApp Business API
- * À configurer avec les credentials Meta
+ * WhatsApp Business Cloud API (Meta).
+ * Les secrets restent côté serveur. Aucun mot de passe n'est envoyé.
  */
 
-interface WhatsAppMessage {
-  to: string; // numéro international sans +
-  body: string;
+export type WhatsAppConfig = {
+  token: string;
+  phoneNumberId: string;
+  verifyToken: string;
+  graphVersion: string;
+  wabaId: string;
+  templates: {
+    welcome: string;
+    recharge: string;
+    purchase: string;
+  };
+};
+
+export function getWhatsAppConfig(): WhatsAppConfig {
+  return {
+    token: process.env.WHATSAPP_TOKEN?.trim() || "",
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID?.trim() || "",
+    verifyToken: process.env.WHATSAPP_VERIFY_TOKEN?.trim() || "",
+    graphVersion: process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0",
+    wabaId: process.env.WHATSAPP_WABA_ID?.trim() || "",
+    templates: {
+      welcome: process.env.WHATSAPP_TEMPLATE_WELCOME?.trim() || "",
+      recharge: process.env.WHATSAPP_TEMPLATE_RECHARGE?.trim() || "",
+      purchase: process.env.WHATSAPP_TEMPLATE_PURCHASE?.trim() || "",
+    },
+  };
 }
 
-export async function sendWhatsAppMessage({
-  to,
-  body,
-}: WhatsAppMessage): Promise<boolean> {
-  const token = process.env.WHATSAPP_TOKEN;
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+export function whatsAppStatus() {
+  const cfg = getWhatsAppConfig();
+  const missing: string[] = [];
+  if (!cfg.token) missing.push("WHATSAPP_TOKEN");
+  if (!cfg.phoneNumberId) missing.push("WHATSAPP_PHONE_NUMBER_ID");
+  if (!cfg.verifyToken) missing.push("WHATSAPP_VERIFY_TOKEN");
+  return {
+    ready: missing.length === 0,
+    missing,
+    graphVersion: cfg.graphVersion,
+    phoneNumberId: cfg.phoneNumberId ? mask(cfg.phoneNumberId) : null,
+    wabaId: cfg.wabaId ? mask(cfg.wabaId) : null,
+    templates: {
+      welcome: Boolean(cfg.templates.welcome),
+      recharge: Boolean(cfg.templates.recharge),
+      purchase: Boolean(cfg.templates.purchase),
+    },
+    webhookPath: "/api/webhooks/whatsapp",
+  };
+}
 
-  if (!token || !phoneNumberId) {
-    console.log("[WhatsApp Mock]", to, body);
-    return true; // Mode développement
+function mask(value: string) {
+  if (value.length <= 4) return "****";
+  return `${"*".repeat(Math.max(0, value.length - 4))}${value.slice(-4)}`;
+}
+
+export function normalizePhone(phone: string) {
+  return phone.replace(/\D/g, "");
+}
+
+type SendResult = { ok: boolean; mocked: boolean; error?: string };
+
+async function graphSend(body: Record<string, unknown>): Promise<SendResult> {
+  const cfg = getWhatsAppConfig();
+  if (!cfg.token || !cfg.phoneNumberId) {
+    console.log("[WhatsApp] non configuré, message non envoyé", body);
+    return { ok: false, mocked: true, error: "API non configurée" };
   }
 
+  const url = `https://graph.facebook.com/${cfg.graphVersion}/${cfg.phoneNumberId}/messages`;
   try {
-    const response = await fetch(
-      `https://graph.facebook.com/v18.0/${phoneNumberId}/messages`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          messaging_product: "whatsapp",
-          to: to.replace(/\D/g, ""),
-          type: "text",
-          text: { body },
-        }),
-      }
-    );
-
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        ...body,
+      }),
+    });
     if (!response.ok) {
-      console.error("[WhatsApp Error]", await response.text());
-      return false;
+      const error = await response.text();
+      console.error("[WhatsApp]", response.status, error);
+      return { ok: false, mocked: false, error };
     }
-    return true;
+    return { ok: true, mocked: false };
   } catch (error) {
-    console.error("[WhatsApp Exception]", error);
-    return false;
+    console.error("[WhatsApp]", error);
+    return { ok: false, mocked: false, error: "Réseau indisponible" };
   }
+}
+
+/** Texte libre : uniquement dans la fenêtre de 24 h ouverte par l'utilisateur. */
+export async function sendWhatsAppText(to: string, body: string) {
+  return graphSend({
+    to: normalizePhone(to),
+    type: "text",
+    text: { body, preview_url: false },
+  });
+}
+
+/**
+ * Message modèle approuvé par Meta (hors fenêtre de 24 h).
+ * Les paramètres sont des textes, dans l'ordre du corps du modèle.
+ */
+export async function sendWhatsAppTemplate(
+  to: string,
+  templateName: string,
+  parameters: string[],
+  language = "fr"
+) {
+  return graphSend({
+    to: normalizePhone(to),
+    type: "template",
+    template: {
+      name: templateName,
+      language: { code: language },
+      components: parameters.length
+        ? [
+            {
+              type: "body",
+              parameters: parameters.map((text) => ({ type: "text", text })),
+            },
+          ]
+        : [],
+    },
+  });
+}
+
+async function notify(
+  phone: string,
+  templateName: string,
+  parameters: string[],
+  fallback: string
+) {
+  if (templateName) {
+    return sendWhatsAppTemplate(phone, templateName, parameters);
+  }
+  return sendWhatsAppText(phone, fallback);
 }
 
 export async function notifyAccountCreated(
@@ -54,10 +149,13 @@ export async function notifyAccountCreated(
   identifier: string,
   firstName: string
 ) {
-  return sendWhatsAppMessage({
-    to: phone,
-    body: `Bienvenue sur LES ARCHIVES, ${firstName} !\n\nVotre compte a été créé avec succès.\nIdentifiant : ${identifier}\n\nConservez soigneusement votre identifiant et votre mot de passe. Ils sont vos clés d'accès.`,
-  });
+  const cfg = getWhatsAppConfig();
+  return notify(
+    phone,
+    cfg.templates.welcome,
+    [firstName, identifier],
+    `Bienvenue sur LES ARCHIVES, ${firstName}. Votre compte est créé. Identifiant : ${identifier}. Conservez aussi le mot de passe affiché sur le site. Il n'est pas envoyé ici.`
+  );
 }
 
 export async function notifyRecharge(
@@ -66,10 +164,14 @@ export async function notifyRecharge(
   credits: number,
   newBalance: number
 ) {
-  return sendWhatsAppMessage({
-    to: phone,
-    body: `Votre portefeuille LES ARCHIVES vient d'être crédité.\n\nMontant reçu : ${amountFcfa.toLocaleString("fr-FR")} FCFA\nCrédits ajoutés : ${credits}\nNouveau solde : ${newBalance} crédits.`,
-  });
+  const cfg = getWhatsAppConfig();
+  const amount = amountFcfa.toLocaleString("fr-FR");
+  return notify(
+    phone,
+    cfg.templates.recharge,
+    [amount, String(credits), String(newBalance)],
+    `Votre portefeuille LES ARCHIVES est crédité. Montant : ${amount} FCFA. Crédits ajoutés : ${credits}. Nouveau solde : ${newBalance} crédits.`
+  );
 }
 
 export async function notifyPurchase(
@@ -77,9 +179,14 @@ export async function notifyPurchase(
   templateName: string,
   type: "TEMPORARY" | "PERMANENT"
 ) {
-  const msg =
+  const cfg = getWhatsAppConfig();
+  const kind = type === "TEMPORARY" ? "24 heures" : "définitif";
+  return notify(
+    phone,
+    cfg.templates.purchase,
+    [templateName, kind],
     type === "TEMPORARY"
-      ? `Votre achat a été confirmé. Vous disposez maintenant d'un accès à « ${templateName} » pendant 24 heures.`
-      : `Votre achat définitif de « ${templateName} » a été confirmé. Le template est maintenant dans votre bibliothèque permanente.`;
-  return sendWhatsAppMessage({ to: phone, body: msg });
+      ? `Achat confirmé. Accès à « ${templateName} » pendant 24 heures.`
+      : `Achat définitif confirmé pour « ${templateName} ».`
+  );
 }
