@@ -1,0 +1,250 @@
+// LES ARCHIVES - Schéma Prisma
+// Plateforme de vente de documents numériques
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum PurchaseType {
+  TEMPORARY
+  PERMANENT
+}
+
+enum TransactionType {
+  RECHARGE
+  PURCHASE
+  REFUND
+  ADMIN_CREDIT
+  ADMIN_DEBIT
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum RechargeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AssistanceStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model User {
+  id            String   @id @default(cuid())
+  identifier    String   @unique // ARCH-2026-00851
+  firstName     String
+  lastName      String
+  phone         String   @unique
+  passwordHash  String
+  role          UserRole @default(USER)
+  isBlocked     Boolean  @default(false)
+  credits       Int      @default(0)
+  totalRecharged Int     @default(0)
+  totalSpent    Int      @default(0)
+  whatsappOptIn Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  recharges     Recharge[]
+  transactions  Transaction[]
+  purchases     Purchase[]
+  documents     GeneratedDocument[]
+  favorites     Favorite[]
+  assistanceRequests AssistanceRequest[]
+  auditLogs     AuditLog[]
+
+  @@index([phone])
+  @@index([identifier])
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  order       Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  templates   Template[]
+}
+
+model Template {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  description     String?
+  categoryId      String
+  category        Category @relation(fields: [categoryId], references: [id])
+  imageUrl        String?
+  originalFileKey String   // Clé de stockage sécurisé (S3/local)
+  fields          Json     // [{key, label, type, required, placeholder}]
+  temporaryPrice  Int      // en crédits
+  permanentPrice  Int      // en crédits
+  isPublished     Boolean  @default(false)
+  isVisible       Boolean  @default(true)
+  order           Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  purchases       Purchase[]
+  documents       GeneratedDocument[]
+  favorites       Favorite[]
+
+  @@index([categoryId])
+  @@index([isPublished, isVisible])
+}
+
+model Purchase {
+  id          String       @id @default(cuid())
+  userId      String
+  user        User         @relation(fields: [userId], references: [id])
+  templateId  String
+  template    Template     @relation(fields: [templateId], references: [id])
+  type        PurchaseType
+  creditsSpent Int
+  expiresAt   DateTime?    // null si PERMANENT
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+
+  @@index([userId])
+  @@index([templateId])
+  @@index([expiresAt])
+  @@unique([userId, templateId, type]) // Un seul permanent ou temporaire actif par template
+}
+
+model GeneratedDocument {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  templateId  String
+  template    Template @relation(fields: [templateId], references: [id])
+  title       String
+  fieldValues Json     // Les valeurs saisies
+  pdfKey      String   // Clé de stockage du PDF généré
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([templateId])
+}
+
+model Recharge {
+  id              String         @id @default(cuid())
+  userId          String
+  user            User           @relation(fields: [userId], references: [id])
+  amountFcfa      Int
+  credits         Int
+  status          RechargeStatus @default(PENDING)
+  paymentRef      String?
+  proofUrl        String?
+  adminNote       String?
+  processedById   String?
+  processedAt     DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  transaction     Transaction?
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Transaction {
+  id          String            @id @default(cuid())
+  userId      String
+  user        User              @relation(fields: [userId], references: [id])
+  type        TransactionType
+  amount      Int               // en crédits (positif ou négatif selon type)
+  balanceAfter Int
+  description String
+  status      TransactionStatus @default(COMPLETED)
+  rechargeId  String?           @unique
+  recharge    Recharge?         @relation(fields: [rechargeId], references: [id])
+  metadata    Json?
+  createdAt   DateTime          @default(now())
+
+  @@index([userId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+model Favorite {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  templateId String
+  template   Template @relation(fields: [templateId], references: [id])
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, templateId])
+}
+
+model AssistanceRequest {
+  id          String           @id @default(cuid())
+  userId      String?
+  user        User?            @relation(fields: [userId], references: [id])
+  firstName   String
+  lastName    String
+  phone       String
+  message     String
+  status      AssistanceStatus @default(OPEN)
+  adminNote   String?
+  resolvedAt  DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([status])
+  @@index([phone])
+}
+
+model CreditPackage {
+  id          String   @id @default(cuid())
+  amountFcfa  Int
+  credits     Int
+  isActive    Boolean  @default(true)
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Setting {
+  id    String @id @default(cuid())
+  key   String @unique
+  value Json
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  entity    String?
+  entityId  String?
+  details   Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
