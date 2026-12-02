@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { purchaseTemplate } from "@/lib/credits";
-import { notifyPurchase } from "@/lib/whatsapp";
 import { prisma } from "@/lib/prisma";
 
 const schema = z.object({
@@ -32,7 +31,6 @@ export async function GET() {
     orderBy: { createdAt: "desc" },
   });
 
-  // Filtrer les temporaires expirés
   const now = new Date();
   const valid = purchases.filter(
     (p) => p.type === "PERMANENT" || (p.expiresAt && p.expiresAt > now)
@@ -48,12 +46,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const data = schema.parse(body);
-
     const result = await purchaseTemplate(user.id, data.templateId, data.type);
-
-    if (user.whatsappOptIn) {
-      await notifyPurchase(user.phone, result.template.name, data.type);
-    }
 
     return NextResponse.json({
       success: true,
@@ -64,8 +57,8 @@ export async function POST(req: NextRequest) {
           ? "Accès temporaire activé pour 24 heures."
           : "Template ajouté définitivement à votre bibliothèque.",
     });
-  } catch (error: any) {
-    const msg = error?.message || "Erreur lors de l'achat";
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : "Erreur lors de l'achat";
     const status = msg.includes("Solde") ? 402 : 400;
     return NextResponse.json({ error: msg }, { status });
   }

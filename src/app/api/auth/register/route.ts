@@ -7,7 +7,6 @@ import {
   createSession,
 } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { notifyAccountCreated } from "@/lib/whatsapp";
 
 const schema = z.object({
   firstName: z.string().min(2).max(50),
@@ -19,8 +18,6 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const data = schema.parse(body);
-
-    // Normaliser le téléphone
     const phone = data.phone.replace(/\s+/g, "").trim();
 
     const existing = await prisma.user.findUnique({ where: { phone } });
@@ -47,13 +44,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Créer la session
     await createSession(user.id, user.identifier, user.role);
-
-    // Notification WhatsApp (ne pas envoyer le mot de passe en clair de préférence)
-    if (user.whatsappOptIn) {
-      await notifyAccountCreated(user.phone, user.identifier, user.firstName);
-    }
 
     return NextResponse.json({
       success: true,
@@ -63,7 +54,6 @@ export async function POST(req: NextRequest) {
         lastName: user.lastName,
         phone: user.phone,
       },
-      // On renvoie le mot de passe UNE SEULE FOIS à la création
       password: plainPassword,
       message:
         "Votre identifiant et votre mot de passe sont vos clés d'accès à LES ARCHIVES. Veuillez les conserver dans un endroit sûr.",

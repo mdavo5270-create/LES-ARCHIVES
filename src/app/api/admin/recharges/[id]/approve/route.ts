@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { creditWallet } from "@/lib/credits";
-import { notifyRecharge } from "@/lib/whatsapp";
 
 export async function POST(
   _req: NextRequest,
@@ -14,10 +13,7 @@ export async function POST(
   }
 
   const { id } = await params;
-  const recharge = await prisma.recharge.findUnique({
-    where: { id },
-    include: { user: true },
-  });
+  const recharge = await prisma.recharge.findUnique({ where: { id } });
 
   if (!recharge) {
     return NextResponse.json({ error: "Recharge introuvable" }, { status: 404 });
@@ -57,15 +53,6 @@ export async function POST(
       },
     },
   });
-
-  if (recharge.user.whatsappOptIn) {
-    await notifyRecharge(
-      recharge.user.phone,
-      recharge.amountFcfa,
-      recharge.credits,
-      updatedUser.credits
-    );
-  }
 
   return NextResponse.json({ success: true, newBalance: updatedUser.credits });
 }

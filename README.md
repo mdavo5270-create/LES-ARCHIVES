@@ -14,8 +14,7 @@ LES ARCHIVES permet aux utilisateurs d'accéder à une bibliothèque de template
 - **Frontend + Backend** : Next.js 15 (App Router)
 - **Base de données** : PostgreSQL + Prisma
 - **Auth** : Système custom (identifiant ARCH-YYYY-XXXXX + mot de passe hashé)
-- **PDF** : pdf-lib / @react-pdf
-- **Notifications** : WhatsApp Business API (à configurer)
+- **PDF** : pdf-lib
 
 ## Structure des espaces
 
@@ -34,10 +33,6 @@ cp .env.example .env
 npx prisma migrate dev
 npm run dev
 ```
-
-## Phases de développement
-
-Voir le cahier des charges complet dans `/docs/CAHIER_DES_CHARGES.md`
 
 ## Sécurité
 
