@@ -1,6 +1,7 @@
 import { PDFDocument, PDFPage, PDFFont, StandardFonts, rgb } from "pdf-lib";
 import { readPrivateFile } from "./storage";
 import { bcpTicketPdfBytes, mapFieldsToBcpTicket } from "./bcp-ticket";
+import { mapFieldsToWuReceipt, wuReceiptPdfBytes } from "./wu-receipt";
 import type { TemplateField, TemplateLayout } from "@/types";
 
 export interface DocumentClause {
@@ -135,6 +136,9 @@ export async function generateDocumentPdf(input: GeneratePdfInput): Promise<Uint
   const layout = input.layout || {};
   if (layout.renderer === "bcp-ticket") {
     return bcpTicketPdfBytes(mapFieldsToBcpTicket(input.fieldValues || {}));
+  }
+  if (layout.renderer === "wu-receipt") {
+    return wuReceiptPdfBytes(mapFieldsToWuReceipt(input.fieldValues || {}));
   }
   const fields = input.fields || [];
   const clauses = (input.clauses || []).filter((c) => c.title.trim() || c.content.trim());

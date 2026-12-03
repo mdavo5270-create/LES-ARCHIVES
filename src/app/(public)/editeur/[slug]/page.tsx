@@ -9,13 +9,10 @@ import type { DocumentClause } from "@/lib/pdf-generator";
 
 export default async function EditeurPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ docId?: string }>;
 }) {
   const { slug } = await params;
-  const { docId } = await searchParams;
 
   const [user, template] = await Promise.all([
     getCurrentUser(),
@@ -24,26 +21,9 @@ export default async function EditeurPage({
   if (!user) redirect("/connexion");
   if (!template) notFound();
 
-  const [access, existingDoc] = await Promise.all([
-    hasAccessToTemplate(user.id, template.id),
-    docId
-      ? prisma.generatedDocument.findFirst({
-          where: { id: docId, userId: user.id, templateId: template.id },
-        })
-      : Promise.resolve(null),
-  ]);
+  const access = await hasAccessToTemplate(user.id, template.id);
   if (!access.hasAccess) {
     redirect(`/templates/${slug}`);
-  }
-
-  let initialValues: Record<string, string> | undefined;
-  let initialClauses: DocumentClause[] | undefined;
-  let initialTitle: string | undefined;
-
-  if (existingDoc) {
-    initialValues = (existingDoc.fieldValues as Record<string, string>) || undefined;
-    initialClauses = (existingDoc.clauses as unknown as DocumentClause[]) || undefined;
-    initialTitle = existingDoc.title;
   }
 
   const fields = (template.fields as unknown as TemplateField[]) || [];
@@ -64,7 +44,7 @@ export default async function EditeurPage({
             {access.purchase?.type === "PERMANENT"
               ? "Accès définitif — génération PDF illimitée"
               : remainingGen !== null && maxGen !== null
-              ? `Pack limité — ${remainingGen} génération(s) restante(s) sur ${maxGen}`
+              ? `Pack limité — ${remainingGen} document(s) restant(s) à générer sur ${maxGen}`
               : `Accès temporaire — expire le ${new Date(
                   access.purchase!.expiresAt!
                 ).toLocaleString("fr-FR")}`}
@@ -72,7 +52,7 @@ export default async function EditeurPage({
         </div>
         <div className="text-xs bg-archive-100 text-archive-700 px-4 py-2 rounded-full">
           {remainingGen !== null
-            ? `${remainingGen}/${maxGen} génération(s) restante(s) · PDF final sans filigrane`
+            ? `${remainingGen}/${maxGen} document(s) restant(s) · PDF final sans filigrane`
             : "Aucun crédit supplémentaire débité · PDF final sans filigrane"}
         </div>
       </div>
@@ -83,9 +63,6 @@ export default async function EditeurPage({
         templateName={template.name}
         fields={fields}
         layout={layout}
-        initialValues={initialValues}
-        initialClauses={initialClauses}
-        initialTitle={initialTitle}
         initialRemaining={remainingGen}
         initialMaxGenerations={maxGen}
       />

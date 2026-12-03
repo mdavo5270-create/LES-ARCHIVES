@@ -620,11 +620,61 @@ async function finalizeAndSendPdf(
     caption: `✅ ${title}${quotaMsg} — Généré sur LES ARCHIVES`,
   });
 
+  if (quotaMsg) {
+    await sendTelegramMessage({
+      chatId,
+      userId,
+      message: `📊 <b>Statut de votre pack :</b> ${quotaMsg.replace(/^\s*\(|\)\s*$/g, "")}\n<i>Document enregistré (définitif et non modifiable).</i>`,
+    });
+  }
+
   await sendTelegramMessage({
     chatId,
     userId,
     message: "Document envoyé ! Que voulez-vous faire ensuite ?",
     replyMarkup: mainMenuMarkup(),
+  });
+}
+
+async function askGenerateConfirmation(
+  chatId: string,
+  userId: string,
+  templateId: string,
+  values: Record<string, string>,
+  clauses: DocumentClause[]
+) {
+  const [template, access] = await Promise.all([
+    prisma.template.findUnique({ where: { id: templateId } }),
+    hasAccessToTemplate(userId, templateId),
+  ]);
+  if (!template) {
+    await setState(chatId, null);
+    return;
+  }
+
+  await setState(chatId, {
+    step: "FILL_FIELD",
+    data: { templateId, fieldIndex: ((template.fields as unknown[]) || []).length, values, clauses },
+  });
+
+  const quotaInfo =
+    access.purchase?.maxGenerations !== null && access.purchase?.maxGenerations !== undefined
+      ? `\n📊 Générations restantes avant envoi : <b>${
+          access.purchase.maxGenerations - access.purchase.usedGenerations
+        }/${access.purchase.maxGenerations}</b>`
+      : "";
+
+  await sendTelegramMessage({
+    chatId,
+    userId,
+    message: `⚠️ <b>Confirmer la génération du PDF ?</b>\nModèle : <b>${template.name}</b>${quotaInfo}\n\nUn document généré est <b>définitif et ne pourra plus être modifié</b> après création.`,
+    replyMarkup: {
+      inline_keyboard: [
+        [{ text: "✅ Confirmer & Générer le PDF", callback_data: "fgen_ok" }],
+        [{ text: "🔄 Recommencer la saisie", callback_data: `fill:${templateId}` }],
+        [{ text: "❌ Annuler", callback_data: "menu:home" }],
+      ],
+    },
   });
 }
 
@@ -665,7 +715,7 @@ async function promptNextTemplateField(
       return;
     }
 
-    await finalizeAndSendPdf(chatId, userId, templateId, values, clauses);
+    await askGenerateConfirmation(chatId, userId, templateId, values, clauses);
     return;
   }
 
@@ -1050,6 +1100,18 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       return;
     }
     if (data === "fgen") {
+      const state = await getState(chatId);
+      if (!state || state.step !== "FILL_FIELD") return;
+      await askGenerateConfirmation(
+        chatId,
+        user.id,
+        String(state.data.templateId),
+        (state.data.values as Record<string, string>) || {},
+        (state.data.clauses as DocumentClause[]) || []
+      );
+      return;
+    }
+    if (data === "fgen_ok") {
       const state = await getState(chatId);
       if (!state || state.step !== "FILL_FIELD") return;
       await finalizeAndSendPdf(

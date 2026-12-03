@@ -2,8 +2,17 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2, Eye, FileEdit, RotateCcw } from "lucide-react";
+import { Plus, Trash2, Eye, FileEdit, RotateCcw, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { BCP_SAMPLE, bcpTicketLines, mapFieldsToBcpTicket } from "@/lib/bcp-ticket";
+import {
+  WU_SAMPLE,
+  formatWuMtcn,
+  mapFieldsToWuReceipt,
+  wuBilingualDate,
+  wuBilingualTime,
+  wuCollectedTotal,
+  wuReceiverTotal,
+} from "@/lib/wu-format";
 import type { TemplateField, TemplateLayout } from "@/types";
 
 interface ClauseItem {
@@ -65,6 +74,7 @@ export function EditorForm({
   });
   const [clauses, setClauses] = useState<ClauseItem[]>(initialClauses || []);
   const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [remaining, setRemaining] = useState<number | null>(
@@ -74,6 +84,35 @@ export function EditorForm({
     initialMaxGenerations ?? null
   );
   const [success, setSuccess] = useState<{ documentId: string; title: string } | null>(null);
+
+  const isBcpTicket = layout?.renderer === "bcp-ticket";
+  const isWuReceipt = layout?.renderer === "wu-receipt";
+  const signatureFields = fields.filter((f) => f.type === "signature");
+  const regularFields = fields.filter((f) => f.type !== "table" && f.type !== "signature");
+  const tableFields = fields.filter((f) => f.type === "table");
+
+  function buildInitialValues(): Record<string, string> {
+    const init: Record<string, string> = {};
+    fields.forEach((f) => {
+      if (initialValues && initialValues[f.key] !== undefined) {
+        init[f.key] = initialValues[f.key];
+      } else if (f.type === "table") {
+        init[f.key] = JSON.stringify([{}]);
+      } else {
+        init[f.key] = f.defaultValue || "";
+      }
+    });
+    return init;
+  }
+
+  function resetForNewDocument() {
+    setValues(buildInitialValues());
+    setClauses([]);
+    setTitle(`${templateName} — ${new Date().toLocaleDateString("fr-FR")}`);
+    setError("");
+    setConfirmOpen(false);
+    setSuccess(null);
+  }
 
   function update(key: string, value: string) {
     setValues((v) => ({ ...v, [key]: value }));
@@ -129,89 +168,15 @@ export function EditorForm({
     return text;
   }, [layout?.bodyTemplate, fields, values]);
 
-  async function handleGenerate(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetch("/api/documents/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          templateId,
-          fieldValues: values,
-          clauses: clauses.filter((c) => c.title.trim() || c.content.trim()),
-          title: title.trim() || `${templateName} — ${new Date().toLocaleDateString("fr-FR")}`,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Erreur de génération");
-      if (data.quota && typeof data.quota.remaining === "number") {
-        setRemaining(data.quota.remaining);
-      }
-      setSuccess({ documentId: data.document.id, title: data.document.title });
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Erreur de génération");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  if (success) {
-    const quotaExhausted = remaining !== null && remaining <= 0;
-    return (
-      <div className="card max-w-xl mx-auto p-8 text-center">
-        <div className="text-green-700 text-xl font-serif mb-2">
-          Document PDF généré avec succès
-        </div>
-        <p className="text-sm text-archive-600 mb-2">{success.title}</p>
-        <p className="text-xs text-green-700 mb-5">
-          Le PDF officiel est prêt sans aucun filigrane.
-          {remaining !== null && maxGenerations !== null && (
-            <> · Reste : {remaining}/{maxGenerations} génération(s).</>
-          )}
-        </p>
-        <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <a
-            href={`/api/documents/${success.documentId}/download`}
-            className="btn-primary"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Télécharger le PDF
-          </a>
-          {quotaExhausted && templateSlug ? (
-            <button
-              onClick={() => router.push(`/templates/${templateSlug}`)}
-              className="btn-gold"
-            >
-              Renouveler / Passer en définitif
-            </button>
-          ) : (
-            <button onClick={() => setSuccess(null)} className="btn-secondary">
-              Modifier et régénérer
-            </button>
-          )}
-          <button
-            onClick={() => router.push("/mon-compte/documents")}
-            className="btn-secondary"
-          >
-            Mes documents
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const isBcpTicket = layout?.renderer === "bcp-ticket";
-  const signatureFields = fields.filter((f) => f.type === "signature");
-  const regularFields = fields.filter((f) => f.type !== "table" && f.type !== "signature");
-  const tableFields = fields.filter((f) => f.type === "table");
-
   const bcpPreviewText = useMemo(() => {
     if (!isBcpTicket) return "";
     return bcpTicketLines(mapFieldsToBcpTicket(values)).join("\n");
   }, [isBcpTicket, values]);
+
+  const wuPreview = useMemo(() => {
+    if (!isWuReceipt) return null;
+    return mapFieldsToWuReceipt(values);
+  }, [isWuReceipt, values]);
 
   function loadBcpSample() {
     setValues((prev) => ({
@@ -230,14 +195,178 @@ export function EditorForm({
     }));
   }
 
+  function loadWuSample() {
+    setValues((prev) => ({
+      ...prev,
+      mtcn: WU_SAMPLE.mtcn,
+      myWu: WU_SAMPLE.myWu,
+      points: WU_SAMPLE.points,
+      agentName: WU_SAMPLE.agentName,
+      agentStreet: WU_SAMPLE.agentStreet,
+      agentCity: WU_SAMPLE.agentCity,
+      payMethod: `${WU_SAMPLE.payEn}|${WU_SAMPLE.payEs}`,
+      operatorId: WU_SAMPLE.operatorId,
+      txnDate: WU_SAMPLE.txnDate,
+      txnTime: WU_SAMPLE.txnTime,
+      timezone: WU_SAMPLE.timezone,
+      senderName: WU_SAMPLE.senderName,
+      senderAddress: WU_SAMPLE.senderAddress,
+      senderPhone: WU_SAMPLE.senderPhone,
+      receiverName: WU_SAMPLE.receiverName,
+      countryEn: WU_SAMPLE.countryEn,
+      countryEs: WU_SAMPLE.countryEs,
+      serviceEn: WU_SAMPLE.serviceEn,
+      serviceEs: WU_SAMPLE.serviceEs,
+      availableDate: WU_SAMPLE.availableDate,
+      amount: WU_SAMPLE.amount,
+      currency: WU_SAMPLE.currency,
+      fee: WU_SAMPLE.fee,
+      rate: WU_SAMPLE.rate,
+      destCurrency: WU_SAMPLE.destCurrency,
+    }));
+  }
+
+  function handleFormSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setConfirmOpen(true);
+  }
+
+  async function executeGenerate() {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch("/api/documents/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          templateId,
+          fieldValues: values,
+          clauses: clauses.filter((c) => c.title.trim() || c.content.trim()),
+          title: title.trim() || `${templateName} — ${new Date().toLocaleDateString("fr-FR")}`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erreur de génération");
+      if (data.quota && typeof data.quota.remaining === "number") {
+        setRemaining(data.quota.remaining);
+      }
+      setConfirmOpen(false);
+      setSuccess({ documentId: data.document.id, title: data.document.title });
+    } catch (err: unknown) {
+      setConfirmOpen(false);
+      setError(err instanceof Error ? err.message : "Erreur de génération");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (success) {
+    const quotaExhausted = remaining !== null && remaining <= 0;
+    return (
+      <div className="card max-w-xl mx-auto p-8 text-center space-y-4">
+        <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-green-100 text-green-700 mx-auto">
+          <CheckCircle2 className="w-6 h-6" />
+        </div>
+        <div className="text-green-700 text-xl font-serif">
+          Document PDF généré avec succès
+        </div>
+        <p className="text-sm font-medium text-archive-800">{success.title}</p>
+        <p className="text-xs text-green-700 bg-green-50 border border-green-200 rounded-full px-4 py-1.5 inline-block">
+          Document définitif (non modifiable) · PDF officiel prêt sans aucun filigrane
+        </p>
+        {remaining !== null && maxGenerations !== null && (
+          <p className="text-sm font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2">
+            {remaining > 0
+              ? `Il vous reste ${remaining} document(s) à générer sur ${maxGenerations}.`
+              : `Pack épuisé : 0 document restant sur ${maxGenerations}.`}
+          </p>
+        )}
+        <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+          <a
+            href={`/api/documents/${success.documentId}/download`}
+            className="btn-primary"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Télécharger le PDF
+          </a>
+          {quotaExhausted && templateSlug ? (
+            <button
+              onClick={() => router.push(`/templates/${templateSlug}`)}
+              className="btn-gold"
+            >
+              Renouveler / Passer en définitif
+            </button>
+          ) : (
+            <button onClick={resetForNewDocument} className="btn-secondary">
+              Nouveau document vierge
+            </button>
+          )}
+          <button
+            onClick={() => router.push("/mon-compte/documents")}
+            className="btn-secondary"
+          >
+            Mes documents
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
+      {/* Fenêtre de confirmation avant génération définitive */}
+      {confirmOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="card max-w-md w-full p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="font-serif text-lg text-archive-950">
+                  Confirmer la génération du PDF ?
+                </h2>
+                <p className="text-sm text-archive-600 mt-1">
+                  Attention : <strong>un document généré est définitif et ne pourra plus être modifié</strong> après validation.
+                </p>
+                {remaining !== null && maxGenerations !== null && (
+                  <p className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-3">
+                    Cette action consommera 1 génération ({remaining} restante(s) → il vous restera{" "}
+                    <strong>{Math.max(0, remaining - 1)}</strong> document(s) sur {maxGenerations}).
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2 justify-end pt-2">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => setConfirmOpen(false)}
+                className="btn-secondary text-sm py-2 px-4"
+              >
+                Annuler &amp; vérifier
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={executeGenerate}
+                className="btn-primary text-sm py-2 px-4"
+              >
+                {loading ? "Génération en cours..." : "Confirmer et générer le PDF"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Mobile switcher */}
       <div className="flex lg:hidden gap-2 mb-4">
         <button
           type="button"
           onClick={() => setMobileTab("edit")}
-          className={`flex-1 py-2 px-3 rounded-lg text-sm font-medium flex items-center justify-center gap-2 ${
+          className={`flex-1 py-2 px-3 rounded-full text-sm font-medium flex items-center justify-center gap-2 ${
             mobileTab === "edit"
               ? "bg-archive-800 text-white"
               : "bg-white border border-archive-300 text-archive-700"
@@ -248,7 +377,7 @@ export function EditorForm({
         <button
           type="button"
           onClick={() => setMobileTab("preview")}
-          className={`flex-1 py-2 px-3 rounded-lg text-sm font-medium flex items-center justify-center gap-2 ${
+          className={`flex-1 py-2 px-3 rounded-full text-sm font-medium flex items-center justify-center gap-2 ${
             mobileTab === "preview"
               ? "bg-archive-800 text-white"
               : "bg-white border border-archive-300 text-archive-700"
@@ -261,7 +390,7 @@ export function EditorForm({
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* Formulaire */}
         <div className={`lg:col-span-6 card p-6 ${mobileTab === "preview" ? "hidden lg:block" : ""}`}>
-          <form onSubmit={handleGenerate} className="space-y-5">
+          <form onSubmit={handleFormSubmit} className="space-y-5">
             {error && (
               <div className="bg-red-50 text-red-700 text-sm p-3 rounded-lg">{error}</div>
             )}
@@ -476,11 +605,214 @@ export function EditorForm({
                 Prévisualisation du document
               </span>
               <span className="text-xs text-archive-500">
-                {isBcpTicket ? "Ticket thermique 80 mm · 40 colonnes" : "Mise en page A4"}
+                {isBcpTicket
+                  ? "Ticket thermique 80 mm · 40 colonnes"
+                  : isWuReceipt
+                  ? "Ticket Western Union 80 mm · Bilingue EN/ES"
+                  : "Mise en page A4"}
               </span>
             </div>
 
-            {isBcpTicket ? (
+            {isWuReceipt && wuPreview ? (
+              <div
+                className="rounded-xl border border-archive-200 bg-[#e7e7e7] p-5 sm:p-7 space-y-4 select-none print:hidden"
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#111111]">
+                    Aperçu protégé · Les filigranes disparaissent après génération PDF
+                  </span>
+                  <button
+                    type="button"
+                    onClick={loadWuSample}
+                    className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-white hover:bg-neutral-50 text-[#111111] border border-neutral-300"
+                  >
+                    <RotateCcw className="w-3 h-3" /> Exemple WU
+                  </button>
+                </div>
+                <div
+                  className="relative mx-auto w-full max-w-[23rem] bg-white text-[#111111] p-4 shadow-[0_10px_30px_rgba(0,0,0,0.12)] overflow-hidden text-[11px] leading-[1.2]"
+                  style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
+                >
+                  {/* Filigrane dense en petits points + mentions protégées */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none select-none absolute inset-0 z-20 flex flex-col justify-between py-3 overflow-hidden"
+                    style={{
+                      backgroundImage:
+                        "radial-gradient(rgba(17, 17, 17, 0.22) 1.4px, transparent 1.4px), radial-gradient(rgba(17, 17, 17, 0.14) 1px, transparent 1px)",
+                      backgroundSize: "12px 12px, 6px 6px",
+                      backgroundPosition: "0 0, 3px 3px",
+                    }}
+                  >
+                    {Array.from({ length: 12 }).map((_, rowIdx) => (
+                      <div
+                        key={rowIdx}
+                        className="flex justify-around items-center -rotate-12 whitespace-nowrap text-[9px] font-bold tracking-[0.18em] text-black/25"
+                      >
+                        <span>••• APERÇU FILIGRANÉ •••</span>
+                        <span>LES ARCHIVES</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="relative z-10 space-y-3">
+                    <div className="text-center">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/templates/wu/western-union-mark.png"
+                        alt="Western Union"
+                        className="w-48 h-11 mx-auto object-contain bg-[#111111]"
+                      />
+                      <p className="mt-2 text-sm font-bold tracking-wide">RECEIPT / RECIBO</p>
+                      <p className="text-[11px] mt-1">Thank You / Gracias</p>
+                    </div>
+
+                    <div>
+                      <p className="font-bold italic text-[13px] leading-tight">
+                        TRACKING NUMBER (MTCN) /
+                      </p>
+                      <p className="font-bold italic text-[13px] leading-tight">
+                        NRO. DE CONTROL DE ENVIO
+                      </p>
+                      <p className="font-bold italic text-[13px] mt-0.5">
+                        {formatWuMtcn(wuPreview.mtcn)}
+                      </p>
+                      <p className="text-[10px] mt-2 uppercase">
+                        FOR CUSTOMER SERVICE, PLEASE CALL/PARA
+                        <br />
+                        OBTENER ATENCION AL CLIENTE, LLAME
+                      </p>
+                      <p>1-800-325-6000</p>
+                    </div>
+
+                    <div className="space-y-0.5">
+                      <p>My WU®: {wuPreview.myWu || "XXXXXXXXX"}</p>
+                      <p>Total Points/Puntos totales: {wuPreview.points || "0"}</p>
+                      <div className="pt-2">
+                        <p>{wuPreview.agentName}</p>
+                        <p>{wuPreview.agentStreet}</p>
+                        <p>{wuPreview.agentCity}</p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-0.5">
+                      <p className="text-[10.5px]">Money Transfer / Transferencia de dinero</p>
+                      <p className="text-[10.5px]">
+                        {wuPreview.payEn} / {wuPreview.payEs}
+                      </p>
+                      <p className="pt-1">
+                        Operator ID/N. del Operador: {wuPreview.operatorId || "XXXX"}
+                      </p>
+                    </div>
+
+                    <div className="border border-[#111111] p-1.5 space-y-2 text-[10.5px]">
+                      <div>
+                        <p className="text-[9.5px]">Date of Transactions/Fecha de las transacciones</p>
+                        <p>{wuBilingualDate(wuPreview.txnDate) || "Month D, YYYY / Mes D, YYYY"}</p>
+                      </div>
+                      <div>
+                        <p className="text-[9.5px]">Time of Transactions/Hora de las transacciones</p>
+                        <p>{wuBilingualTime(wuPreview.txnTime, wuPreview.timezone) || "H:MM AM TZ"}</p>
+                      </div>
+                      <div>
+                        <p>Sender / Remitente</p>
+                        <p>{wuPreview.senderName || "PRENOM NOM"}</p>
+                        <p className="text-[10px] uppercase">{wuPreview.senderAddress || "NUMERO RUE, VILLE"}</p>
+                        <p>{wuPreview.senderPhone || "XXXXXXXXXX"}</p>
+                      </div>
+                      <div>
+                        <p>Receiver / Destinatario</p>
+                        <p>{wuPreview.receiverName || "PRENOM NOM"}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px]">Expected Foreign Country Payout Location /</p>
+                        <p className="text-[9.5px]">Localidad de pago esperado en país extranjero</p>
+                        <p>
+                          {wuPreview.countryEn || "…"} / {wuPreview.countryEs || "…"}
+                        </p>
+                      </div>
+                      <div>
+                        <p>Service Type / Tipo de servicio</p>
+                        <p className="text-[10px]">
+                          {wuPreview.serviceEn}/{wuPreview.serviceEs}
+                        </p>
+                      </div>
+                      <div>
+                        <p>Date Available in Receiver&apos;s Country /</p>
+                        <p className="text-[9.5px]">Fecha de disponibilidad en el país del destinatario</p>
+                        <p>{wuBilingualDate(wuPreview.availableDate) || "Month D, YYYY / Mes D, YYYY"}</p>
+                      </div>
+
+                      <div className="space-y-1 pt-1">
+                        <div className="flex justify-between gap-2">
+                          <span>Transfer Amount /</span>
+                          <strong className="whitespace-nowrap">
+                            {wuPreview.amount} {wuPreview.currency}
+                          </strong>
+                        </div>
+                        <p className="text-[10px]">Monto de la transferencia</p>
+                        <div className="flex justify-between gap-2">
+                          <span>Transfer Fee / Cargo por transferencia</span>
+                          <strong className="whitespace-nowrap">
+                            {wuPreview.fee} {wuPreview.currency}
+                          </strong>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <span>Total / Total</span>
+                          <strong className="whitespace-nowrap">
+                            {wuCollectedTotal(wuPreview.amount, wuPreview.fee)} {wuPreview.currency}
+                          </strong>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <span>Exchange Rate / Tipo de cambio</span>
+                          <strong className="whitespace-nowrap">{wuPreview.rate}</strong>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <span>Total to Receiver / Total al destinatario</span>
+                          <strong className="whitespace-nowrap">
+                            {wuReceiverTotal(wuPreview.amount, wuPreview.rate)} {wuPreview.destCurrency}
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-[10px] leading-snug space-y-2">
+                      <p>
+                        This receipt is subject to the money-transfer terms and the privacy notice
+                        given at the time of the transaction. Keep it for your records.
+                      </p>
+                      <p>
+                        Este recibo está sujeto a los términos del servicio de transferencia y al
+                        aviso de privacidad entregados en el momento de la operación. Consérvelo
+                        para sus registros.
+                      </p>
+                    </div>
+
+                    <div className="space-y-3 pt-1 text-[10px]">
+                      <div className="flex items-end justify-between gap-2">
+                        <span>Customer Signature / Firma del cliente</span>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src="/templates/wu/customer-signature-demo.png"
+                          alt="Customer signature"
+                          className="w-16 h-6 object-contain border-b border-[#111111]"
+                        />
+                      </div>
+                      <div className="flex items-end justify-between gap-2">
+                        <span>Agent Signature / Firma del agente</span>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src="/templates/wu/agent-signature-demo.png"
+                          alt="Agent signature"
+                          className="w-16 h-6 object-contain border-b border-[#111111]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : isBcpTicket ? (
               <div
                 className="rounded-xl border border-archive-200 bg-[#e4e1db] p-5 sm:p-7 space-y-4 select-none print:hidden"
                 onContextMenu={(e) => e.preventDefault()}

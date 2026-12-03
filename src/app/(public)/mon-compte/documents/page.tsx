@@ -63,9 +63,7 @@ export default async function MesDocumentsPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {documents.map((d) => {
-            const canEdit = d.template.isPublished && accessibleIds.has(d.templateId);
-            return (
+          {documents.map((d) => (
               <div
                 key={d.id}
                 className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -73,16 +71,16 @@ export default async function MesDocumentsPage() {
                 <div>
                   <p className="font-medium">{d.title}</p>
                   <p className="text-sm text-archive-500">
-                    {d.template.name} · {formatDate(d.createdAt)}
+                    {d.template.name} · {formatDate(d.createdAt)} · Document définitif (non modifiable)
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {canEdit && (
+                  {d.template.isPublished && accessibleIds.has(d.templateId) && (
                     <Link
-                      href={`/editeur/${d.template.slug}?docId=${d.id}`}
+                      href={`/editeur/${d.template.slug}`}
                       className="btn-secondary text-xs py-1.5 px-3"
                     >
-                      Dupliquer / Modifier
+                      Nouveau document
                     </Link>
                   )}
                   <a
@@ -95,8 +93,7 @@ export default async function MesDocumentsPage() {
                   </a>
                 </div>
               </div>
-            );
-          })}
+          ))}
         </div>
       )}
     </div>

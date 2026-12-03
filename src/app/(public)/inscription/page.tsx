@@ -16,11 +16,26 @@ export default function InscriptionPage() {
 
   async function copyCredentials() {
     if (!result) return;
-    await navigator.clipboard.writeText(
-      `Identifiant : ${result.identifier}\nMot de passe : ${result.password}`
-    );
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    const text = `Identifiant : ${result.identifier}\nMot de passe : ${result.password}`;
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setError("Copie automatique bloquée par le navigateur : sélectionnez vos identifiants ci-dessus.");
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {

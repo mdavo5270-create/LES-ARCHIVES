@@ -575,12 +575,18 @@ export function TemplateForm({ categories, initial }: Props) {
             onChange={(e) =>
               setLayout((l) => ({
                 ...l,
-                renderer: e.target.value === "bcp-ticket" ? "bcp-ticket" : "standard",
+                renderer:
+                  e.target.value === "bcp-ticket"
+                    ? "bcp-ticket"
+                    : e.target.value === "wu-receipt"
+                    ? "wu-receipt"
+                    : "standard",
               }))
             }
           >
             <option value="standard">Document A4 standard (LES ARCHIVES)</option>
             <option value="bcp-ticket">Ticket thermique BCP 80 mm (40 colonnes)</option>
+            <option value="wu-receipt">Reçu Western Union 80 mm (bilingue EN/ES)</option>
           </select>
         </div>
         <div className="grid sm:grid-cols-3 gap-4">
