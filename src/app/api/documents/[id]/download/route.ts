@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, requireAdminPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { readPrivateFile, savePrivateFileAtKey } from "@/lib/storage";
 import { generateDocumentPdf, type DocumentClause } from "@/lib/pdf-generator";
@@ -12,14 +12,15 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const user = await getCurrentUser();
-  if (!user) {
+  const [user, admin] = await Promise.all([getCurrentUser(), requireAdminPermission("documents.view")]);
+  if (!user && !admin) {
     return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
   }
 
   const { id } = await params;
+  // Propriétaire du document, ou administrateur habilité (modération / support).
   const doc = await prisma.generatedDocument.findFirst({
-    where: { id, userId: user.id },
+    where: admin ? { id } : { id, userId: user!.id },
     include: { template: true },
   });
 
@@ -27,7 +28,7 @@ export async function GET(
     return NextResponse.json({ error: "Document introuvable" }, { status: 404 });
   }
 
-  if (doc.status === "FLAGGED") {
+  if (doc.status === "FLAGGED" && !admin) {
     return NextResponse.json(
       {
         error: `Ce document a été signalé pour vérification${

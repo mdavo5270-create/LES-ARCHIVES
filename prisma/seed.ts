@@ -7,10 +7,17 @@ async function main() {
   console.log("Seed LES ARCHIVES...");
 
   // Admin
-  const adminHash = await bcrypt.hash(process.env.ADMIN_PASSWORD || "pilopolo", 12);
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (!adminPassword || adminPassword.length < 12 || adminPassword.startsWith("change-me")) {
+    throw new Error(
+      "ADMIN_PASSWORD doit être défini (12 caractères minimum, valeur d'exemple interdite) avant de lancer le seed."
+    );
+  }
+  const adminHash = await bcrypt.hash(adminPassword, 12);
   const admin = await prisma.user.upsert({
     where: { phone: process.env.ADMIN_PHONE || "+22997000000" },
-    update: { passwordHash: adminHash, identifier: "ARC0000001", adminRole: "SUPER_ADMIN" },
+    // Un seed relancé ne doit JAMAIS réinitialiser le mot de passe ni le 2FA d'un admin existant.
+    update: {},
     create: {
       identifier: "ARC0000001",
       firstName: "Admin",

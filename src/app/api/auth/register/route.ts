@@ -8,6 +8,9 @@ import {
 } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { normalizePhone } from "@/lib/utils";
+import { getClientIp } from "@/lib/client-ip";
+import { rateLimit, TOO_MANY } from "@/lib/rate-limit";
+import { escapeHtml } from "@/lib/html";
 import { createNotification, notifyAdminsTelegram } from "@/lib/notifications";
 
 const schema = z.object({
@@ -17,6 +20,11 @@ const schema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const ip = getClientIp(req.headers);
+  if (!(await rateLimit("register", ip, 5, 60 * 60 * 1000))) {
+    return NextResponse.json(TOO_MANY, { status: 429 });
+  }
+
   try {
     const body = await req.json();
     const data = schema.parse(body);
@@ -56,7 +64,7 @@ export async function POST(req: NextRequest) {
     });
 
     await notifyAdminsTelegram(
-      `👤 <b>Nouvelle inscription</b>\nNom : ${user.firstName} ${user.lastName}\nID : <code>${user.identifier}</code>\nTél : ${user.phone}`
+      `👤 <b>Nouvelle inscription</b>\nNom : ${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)}\nID : <code>${escapeHtml(user.identifier)}</code>\nTél : ${escapeHtml(user.phone)}`
     );
 
     return NextResponse.json({
@@ -73,10 +81,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: "Données invalides", details: error.errors },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Données invalides" }, { status: 400 });
     }
     console.error("[Register]", error);
     return NextResponse.json(

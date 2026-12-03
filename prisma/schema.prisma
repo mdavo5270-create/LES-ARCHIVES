@@ -91,6 +91,8 @@ model User {
   permissions      Json?
   twoFactorEnabled Boolean    @default(false)
   twoFactorSecret  String?
+  lastTotpStep     Int?
+  tokenVersion     Int        @default(0)
   telegramChatId   String?
   telegramEnabled  Boolean    @default(true)
   isBlocked        Boolean    @default(false)

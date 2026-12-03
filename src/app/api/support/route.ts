@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { rateLimit, TOO_MANY } from "@/lib/rate-limit";
 
 const schema = z.object({
   category: z.enum([
@@ -17,6 +18,9 @@ const schema = z.object({
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  if (!(await rateLimit("support", user.id, 10, 60 * 60 * 1000))) {
+    return NextResponse.json(TOO_MANY, { status: 429 });
+  }
 
   try {
     const body = await req.json();

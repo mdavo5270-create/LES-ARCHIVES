@@ -24,6 +24,12 @@ export async function POST(
 
   try {
     const result = await prisma.$transaction(async (tx) => {
+      // Séparation des tâches : on ne valide pas sa propre recharge.
+      const target = await tx.recharge.findUnique({ where: { id }, select: { userId: true } });
+      if (target && target.userId === admin.id) {
+        throw new Error("Vous ne pouvez pas valider votre propre recharge.");
+      }
+
       // Verrou atomique : ne met à jour que si status === 'PENDING'
       const lock = await tx.recharge.updateMany({
         where: { id, status: "PENDING" },

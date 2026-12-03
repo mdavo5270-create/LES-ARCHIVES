@@ -6,7 +6,7 @@ export function generateTotpSecret(length = 20): string {
   const bytes = crypto.randomBytes(length);
   let out = "";
   for (let i = 0; i < bytes.length; i++) {
-    out += BASE32_ALPHABET[bytes[i] % 32];
+    out += BASE32_ALPHABET[bytes[i] & 31]; // 256 est multiple de 32 : aucun biais
   }
   return out;
 }
@@ -49,16 +49,23 @@ export function generateTotpCode(secret: string, timeStepOffset = 0): string {
   return String(code).padStart(6, "0");
 }
 
-export function verifyTotpCode(secret: string, token: string): boolean {
+/**
+ * Retourne le pas TOTP (compteur de 30 s) correspondant au code, ou null s'il est invalide.
+ * Le pas permet à l'appelant d'interdire le rejeu d'un code déjà utilisé.
+ */
+export function verifyTotpCode(secret: string, token: string): number | null {
   const clean = token.replace(/\s+/g, "").trim();
-  if (!/^\d{6}$/.test(clean)) return false;
+  if (!/^\d{6}$/.test(clean)) return null;
+  const currentStep = Math.floor(Date.now() / 1000 / 30);
+  let found: number | null = null;
   for (let offset = -1; offset <= 1; offset++) {
     const expected = generateTotpCode(secret, offset);
+    // Pas de sortie anticipée : temps constant sur les 3 fenêtres.
     if (crypto.timingSafeEqual(Buffer.from(clean), Buffer.from(expected))) {
-      return true;
+      found = currentStep + offset;
     }
   }
-  return false;
+  return found;
 }
 
 export function buildOtpAuthUri(identifier: string, secret: string): string {

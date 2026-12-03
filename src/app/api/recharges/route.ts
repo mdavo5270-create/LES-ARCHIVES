@@ -5,6 +5,12 @@ import { prisma } from "@/lib/prisma";
 import { getAllowCustomRecharge, getFcfaPerCredit } from "@/lib/settings";
 import { savePrivateFile } from "@/lib/storage";
 import { createNotification, notifyAdminsTelegram } from "@/lib/notifications";
+import { rateLimit, TOO_MANY } from "@/lib/rate-limit";
+import { escapeHtml } from "@/lib/html";
+import { PROOF_EXT, sniffProofType } from "@/lib/upload-check";
+
+const MAX_RECHARGE_FCFA = 5_000_000;
+const MAX_PENDING_RECHARGES = 5;
 
 const ALLOWED_PROOF_MIME = new Set([
   "image/jpeg",
@@ -15,7 +21,7 @@ const ALLOWED_PROOF_MIME = new Set([
 
 const jsonSchema = z.object({
   packageId: z.string().optional(),
-  amountFcfa: z.number().int().positive().optional(),
+  amountFcfa: z.number().int().positive().max(MAX_RECHARGE_FCFA).optional(),
   paymentRef: z.string().max(100).optional(),
 });
 
@@ -34,6 +40,17 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+
+  if (!(await rateLimit("recharge", user.id, 10, 60 * 60 * 1000))) {
+    return NextResponse.json(TOO_MANY, { status: 429 });
+  }
+  const pending = await prisma.recharge.count({ where: { userId: user.id, status: "PENDING" } });
+  if (pending >= MAX_PENDING_RECHARGES) {
+    return NextResponse.json(
+      { error: "Vous avez déjà plusieurs demandes en attente. Patientez le temps de leur validation." },
+      { status: 429 }
+    );
+  }
 
   try {
     const contentType = req.headers.get("content-type") || "";
@@ -71,7 +88,15 @@ export async function POST(req: NextRequest) {
           );
         }
         const buffer = Buffer.from(await proofFile.arrayBuffer());
-        proofUrl = await savePrivateFile("proofs", proofFile.name, buffer);
+        // Contrôle du contenu réel (octets magiques), pas du type déclaré par le client.
+        const kind = sniffProofType(buffer);
+        if (!kind) {
+          return NextResponse.json(
+            { error: "Le fichier n'est pas une image JPG/PNG/WEBP ou un PDF valide." },
+            { status: 400 }
+          );
+        }
+        proofUrl = await savePrivateFile("proofs", `proof${PROOF_EXT[kind]}`, buffer);
       }
     } else {
       const body = await req.json();
@@ -109,6 +134,12 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+      if (customAmountFcfa > MAX_RECHARGE_FCFA) {
+        return NextResponse.json(
+          { error: `Montant maximum par recharge : ${MAX_RECHARGE_FCFA.toLocaleString("fr-FR")} FCFA.` },
+          { status: 400 }
+        );
+      }
       amountFcfa = customAmountFcfa;
     } else {
       return NextResponse.json({ error: "Package ou montant requis" }, { status: 400 });
@@ -119,6 +150,20 @@ export async function POST(req: NextRequest) {
         { error: "Veuillez indiquer une référence de transaction ou joindre une preuve de paiement." },
         { status: 400 }
       );
+    }
+
+    // Une même référence de paiement ne peut pas justifier deux recharges (fraude par réutilisation).
+    if (paymentRef) {
+      const dup = await prisma.recharge.findFirst({
+        where: { paymentRef, status: { in: ["PENDING", "APPROVED"] } },
+        select: { id: true },
+      });
+      if (dup) {
+        return NextResponse.json(
+          { error: "Cette référence de transaction a déjà été utilisée." },
+          { status: 409 }
+        );
+      }
     }
 
     const recharge = await prisma.recharge.create({
@@ -140,7 +185,7 @@ export async function POST(req: NextRequest) {
     });
 
     await notifyAdminsTelegram(
-      `🔔 <b>Nouvelle recharge en attente</b>\nClient : <code>${user.identifier}</code> (${user.firstName} ${user.lastName})\nMontant : <b>${amountFcfa.toLocaleString("fr-FR")} FCFA</b> (${credits} cr.)\nRéf : ${paymentRef || "Preuve jointe"}`
+      `🔔 <b>Nouvelle recharge en attente</b>\nClient : <code>${escapeHtml(user.identifier)}</code> (${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)})\nMontant : <b>${amountFcfa.toLocaleString("fr-FR")} FCFA</b> (${credits} cr.)\nRéf : ${escapeHtml(paymentRef || "Preuve jointe")}`
     );
 
     return NextResponse.json({

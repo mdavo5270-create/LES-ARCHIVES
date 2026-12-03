@@ -6,15 +6,14 @@ import { prisma } from "./prisma";
 import { AdminRole, UserRole } from "@prisma/client";
 import { AdminPermission, hasAdminPermission } from "./permissions";
 
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.NEXTAUTH_SECRET || "fallback-secret-change-me"
-);
+import { getJwtKey, JWT_AUDIENCE } from "./jwt-secret";
 
 export const USER_COOKIE_NAME = "archives_session";
 export const ADMIN_COOKIE_NAME = "archives_admin_session";
 const USER_SESSION_DURATION = 60 * 60 * 24 * 7; // 7 jours
 const ADMIN_SESSION_DURATION = 60 * 60 * 8; // 8 heures max
 export const ADMIN_INACTIVITY_LIMIT_MS = 30 * 60 * 1000; // 30 minutes d'inactivité
+export const ADMIN_ABSOLUTE_LIMIT_MS = ADMIN_SESSION_DURATION * 1000; // durée absolue : 8 h
 
 export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, 12);
@@ -22,6 +21,16 @@ export async function hashPassword(password: string): Promise<string> {
 
 export async function verifyPassword(password: string, hash: string): Promise<boolean> {
   return bcrypt.compare(password, hash);
+}
+
+/** Politique de mot de passe choisi par l'utilisateur : 8+ caractères, au moins une lettre et un chiffre. */
+export function isStrongEnoughPassword(pw: string): boolean {
+  return pw.length >= 8 && pw.length <= 100 && /[A-Za-z]/.test(pw) && /\d/.test(pw);
+}
+
+/** Révoque toutes les sessions existantes d'un utilisateur (changement / réinitialisation de mot de passe). */
+export async function revokeUserSessions(userId: string) {
+  await prisma.user.update({ where: { id: userId }, data: { tokenVersion: { increment: 1 } } });
 }
 
 export function generatePassword(length = 12): string {
@@ -56,6 +65,7 @@ export interface SessionPayload {
   userId: string;
   identifier: string;
   role: UserRole;
+  tv?: number;
   exp: number;
 }
 
@@ -65,15 +75,24 @@ export interface AdminSessionPayload {
   role: UserRole;
   adminRole: AdminRole;
   lastActivity: number;
+  sessionStart: number;
+  tv?: number;
   exp: number;
 }
 
+async function currentTokenVersion(userId: string): Promise<number> {
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { tokenVersion: true } });
+  return u?.tokenVersion ?? 0;
+}
+
 export async function createSession(userId: string, identifier: string, role: UserRole) {
-  const token = await new SignJWT({ userId, identifier, role })
+  const tv = await currentTokenVersion(userId);
+  const token = await new SignJWT({ userId, identifier, role, tv })
     .setProtectedHeader({ alg: "HS256" })
+    .setAudience(JWT_AUDIENCE.user)
     .setIssuedAt()
     .setExpirationTime(`${USER_SESSION_DURATION}s`)
-    .sign(JWT_SECRET);
+    .sign(getJwtKey("user"));
 
   const cookieStore = await cookies();
   cookieStore.set(USER_COOKIE_NAME, token, {
@@ -90,31 +109,46 @@ export async function createSession(userId: string, identifier: string, role: Us
 export async function createAdminSession(
   userId: string,
   identifier: string,
-  adminRole: AdminRole
+  adminRole: AdminRole,
+  sessionStart: number = Date.now()
 ) {
   const lastActivity = Date.now();
+  const tv = await currentTokenVersion(userId);
   const token = await new SignJWT({
     userId,
     identifier,
     role: "ADMIN",
     adminRole,
     lastActivity,
+    sessionStart,
+    tv,
   })
     .setProtectedHeader({ alg: "HS256" })
+    .setAudience(JWT_AUDIENCE.admin)
     .setIssuedAt()
     .setExpirationTime(`${ADMIN_SESSION_DURATION}s`)
-    .sign(JWT_SECRET);
+    .sign(getJwtKey("admin"));
 
   const cookieStore = await cookies();
   cookieStore.set(ADMIN_COOKIE_NAME, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    maxAge: ADMIN_SESSION_DURATION,
+    sameSite: "strict",
+    maxAge: Math.max(60, ADMIN_SESSION_DURATION - Math.floor((Date.now() - sessionStart) / 1000)),
     path: "/",
   });
 
   return token;
+}
+
+/** Prolonge l'activité sans repousser la durée absolue de 8 h. */
+export async function touchAdminSession(session: AdminSessionPayload) {
+  return createAdminSession(
+    session.userId,
+    session.identifier,
+    session.adminRole,
+    session.sessionStart
+  );
 }
 
 export async function getSession(): Promise<SessionPayload | null> {
@@ -122,7 +156,9 @@ export async function getSession(): Promise<SessionPayload | null> {
   const token = cookieStore.get(USER_COOKIE_NAME)?.value;
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
+    const { payload } = await jwtVerify(token, getJwtKey("user"), {
+      audience: JWT_AUDIENCE.user,
+    });
     return payload as unknown as SessionPayload;
   } catch {
     return null;
@@ -134,15 +170,18 @@ export async function getAdminSession(): Promise<AdminSessionPayload | null> {
   const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
+    const { payload } = await jwtVerify(token, getJwtKey("admin"), {
+      audience: JWT_AUDIENCE.admin,
+    });
     const parsed = payload as unknown as AdminSessionPayload;
     if (parsed.role !== "ADMIN") return null;
-    if (
-      parsed.lastActivity &&
-      Date.now() - parsed.lastActivity > ADMIN_INACTIVITY_LIMIT_MS
-    ) {
+    // lastActivity et sessionStart sont obligatoires : un jeton sans ces champs est refusé.
+    if (typeof parsed.lastActivity !== "number" || typeof parsed.sessionStart !== "number") {
       return null;
     }
+    const now = Date.now();
+    if (now - parsed.lastActivity > ADMIN_INACTIVITY_LIMIT_MS) return null;
+    if (now - parsed.sessionStart > ADMIN_ABSOLUTE_LIMIT_MS) return null;
     return parsed;
   } catch {
     return null;
@@ -178,11 +217,13 @@ export async function getCurrentUser() {
       telegramChatId: true,
       telegramEnabled: true,
       isBlocked: true,
+      tokenVersion: true,
       createdAt: true,
     },
   });
 
   if (!user || user.isBlocked) return null;
+  if ((session.tv ?? 0) !== user.tokenVersion) return null; // session révoquée
   return user;
 }
 
@@ -203,12 +244,14 @@ export async function getCurrentAdmin() {
       permissions: true,
       twoFactorEnabled: true,
       isBlocked: true,
+      tokenVersion: true,
       lastLoginAt: true,
       createdAt: true,
     },
   });
 
   if (!user || user.isBlocked || user.role !== "ADMIN") return null;
+  if ((session.tv ?? 0) !== user.tokenVersion) return null; // session révoquée
   return {
     ...user,
     adminRole: user.adminRole ?? ("ADMIN" as AdminRole),

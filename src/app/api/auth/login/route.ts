@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { verifyPassword, createSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getClientIp } from "@/lib/client-ip";
 
 const schema = z.object({
   identifier: z.string().min(5).max(30),
@@ -11,14 +12,10 @@ const schema = z.object({
 const MAX_ATTEMPTS = 10;
 const WINDOW_MS = 15 * 60 * 1000;
 
-function getClientIp(req: NextRequest): string {
-  const fwd = req.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  return req.headers.get("x-real-ip") || "unknown";
-}
+const MAX_ATTEMPTS_PER_ACCOUNT = 8;
 
 export async function POST(req: NextRequest) {
-  const ip = getClientIp(req);
+  const ip = getClientIp(req.headers);
 
   try {
     const body = await req.json();
@@ -61,6 +58,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Verrouillage par compte (indépendant de l'IP) : empêche le brute-force distribué.
+    const accountFails = await prisma.auditLog.count({
+      where: { action: "USER_LOGIN_FAILED", userId: user.id, createdAt: { gte: since } },
+    });
+    if (accountFails >= MAX_ATTEMPTS_PER_ACCOUNT) {
+      return NextResponse.json(
+        { error: "Trop de tentatives sur ce compte. Veuillez patienter 15 minutes." },
+        { status: 429 }
+      );
+    }
+
     if (user.isBlocked) {
       return NextResponse.json(
         { error: "Ce compte a été bloqué. Contactez le support." },
@@ -80,6 +88,14 @@ export async function POST(req: NextRequest) {
           details: { identifier, reason: "INVALID_PASSWORD" },
         },
       });
+      return NextResponse.json(
+        { error: "Identifiant ou mot de passe incorrect." },
+        { status: 401 }
+      );
+    }
+
+    // Les comptes administrateurs doivent passer par l'espace d'administration (2FA, IP, durée de session).
+    if (user.role === "ADMIN") {
       return NextResponse.json(
         { error: "Identifiant ou mot de passe incorrect." },
         { status: 401 }

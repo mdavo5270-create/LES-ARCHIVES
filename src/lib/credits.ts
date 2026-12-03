@@ -1,7 +1,15 @@
 import { prisma } from "./prisma";
-import { TransactionType, PurchaseType } from "@prisma/client";
+import { Prisma, TransactionType, PurchaseType } from "@prisma/client";
 import { getTemporaryHours } from "./settings";
 import { createNotification } from "./notifications";
+
+/**
+ * Verrouille la ligne utilisateur pour la durée de la transaction (SELECT ... FOR UPDATE).
+ * Sérialise les opérations concurrentes d'un même compte (double achat, double dépense).
+ */
+async function lockUser(tx: Prisma.TransactionClient, userId: string) {
+  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+}
 
 /**
  * Ajoute des crédits au portefeuille (recharge validée, remboursement ou crédit admin)
@@ -57,17 +65,20 @@ export async function debitWallet(
   if (amount <= 0) throw new Error("Le montant doit être positif");
 
   return prisma.$transaction(async (tx) => {
-    const user = await tx.user.findUnique({ where: { id: userId } });
-    if (!user) throw new Error("Utilisateur introuvable");
-    if (user.credits < amount) throw new Error("Solde insuffisant");
-
-    const updated = await tx.user.update({
-      where: { id: userId },
+    await lockUser(tx, userId);
+    // Débit conditionnel atomique : impossible de passer sous zéro, même en concurrence.
+    const res = await tx.user.updateMany({
+      where: { id: userId, credits: { gte: amount } },
       data: {
         credits: { decrement: amount },
         ...(type === "PURCHASE" ? { totalSpent: { increment: amount } } : {}),
       },
     });
+    if (res.count === 0) {
+      const exists = await tx.user.findUnique({ where: { id: userId }, select: { id: true } });
+      throw new Error(exists ? "Solde insuffisant" : "Utilisateur introuvable");
+    }
+    const updated = await tx.user.findUniqueOrThrow({ where: { id: userId } });
 
     await tx.transaction.create({
       data: {
@@ -103,24 +114,25 @@ export async function adminAdjustCredits(
   }
 
   const updated = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, targetUserId);
     const target = await tx.user.findUnique({ where: { id: targetUserId } });
     if (!target) throw new Error("Utilisateur introuvable");
-    if (mode === "DEBIT" && target.credits < amount) {
-      throw new Error(`Solde insuffisant (actuel : ${target.credits} crédits)`);
-    }
 
-    const resUser = await tx.user.update({
-      where: { id: targetUserId },
-      data:
-        mode === "CREDIT"
-          ? {
-              credits: { increment: amount },
-              totalRecharged: { increment: amount },
-            }
-          : {
-              credits: { decrement: amount },
-            },
-    });
+    if (mode === "DEBIT") {
+      const r = await tx.user.updateMany({
+        where: { id: targetUserId, credits: { gte: amount } },
+        data: { credits: { decrement: amount } },
+      });
+      if (r.count === 0) {
+        throw new Error(`Solde insuffisant (actuel : ${target.credits} crédits)`);
+      }
+    } else {
+      await tx.user.update({
+        where: { id: targetUserId },
+        data: { credits: { increment: amount }, totalRecharged: { increment: amount } },
+      });
+    }
+    const resUser = await tx.user.findUniqueOrThrow({ where: { id: targetUserId } });
 
     await tx.transaction.create({
       data: {
@@ -180,6 +192,9 @@ export async function purchaseTemplate(
   const tempHours = await getTemporaryHours();
 
   const txResult = await prisma.$transaction(async (tx) => {
+    // Sérialise les achats d'un même utilisateur (anti double-clic / requêtes parallèles).
+    await lockUser(tx, userId);
+
     const template = await tx.template.findUnique({
       where: { id: templateId },
     });
@@ -221,17 +236,18 @@ export async function purchaseTemplate(
     if (!user || user.isBlocked) {
       throw new Error("Compte introuvable ou bloqué");
     }
-    if (user.credits < price) {
-      throw new Error("Solde insuffisant");
-    }
-
-    const updated = await tx.user.update({
-      where: { id: userId },
+    // Débit conditionnel atomique (jamais de solde négatif).
+    const debit = await tx.user.updateMany({
+      where: { id: userId, isBlocked: false, credits: { gte: price } },
       data: {
         credits: { decrement: price },
         totalSpent: { increment: price },
       },
     });
+    if (debit.count === 0) {
+      throw new Error("Solde insuffisant");
+    }
+    const updated = await tx.user.findUniqueOrThrow({ where: { id: userId } });
 
     const expiresAt =
       type === "TEMPORARY"

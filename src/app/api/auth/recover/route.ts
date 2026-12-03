@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { normalizePhone } from "@/lib/utils";
+import { getClientIp } from "@/lib/client-ip";
+import { rateLimit, TOO_MANY } from "@/lib/rate-limit";
 
 const schema = z.object({
-  firstName: z.string().min(2),
-  lastName: z.string().min(2),
-  phone: z.string().min(8),
+  firstName: z.string().min(2).max(60),
+  lastName: z.string().min(2).max(60),
+  phone: z.string().min(8).max(25),
   message: z.string().max(1000).optional(),
 });
 
@@ -16,6 +18,14 @@ export async function POST(req: NextRequest) {
     const data = schema.parse(body);
 
     const phone = normalizePhone(data.phone);
+
+    const ip = getClientIp(req.headers);
+    if (
+      !(await rateLimit("recover-ip", ip, 5, 60 * 60 * 1000)) ||
+      !(await rateLimit("recover-phone", phone, 3, 24 * 60 * 60 * 1000))
+    ) {
+      return NextResponse.json(TOO_MANY, { status: 429 });
+    }
 
     // On cherche éventuellement un utilisateur existant
     const user = await prisma.user.findUnique({ where: { phone } });

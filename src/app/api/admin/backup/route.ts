@@ -40,7 +40,14 @@ export async function GET() {
     prisma.transaction.findMany(),
     prisma.creditPackage.findMany(),
     prisma.setting.findMany({
-      where: { key: { not: "telegram_config" } }, // Ne pas exporter les tokens secrets
+      // Ne jamais exporter : tokens/secrets, états de conversation Telegram, jetons de liaison, secrets 2FA en attente.
+      where: {
+        AND: [
+          { key: { not: "telegram_config" } },
+          { NOT: { key: { startsWith: "tg_" } } },
+          { NOT: { key: { startsWith: "2fa_pending:" } } },
+        ],
+      },
     }),
     prisma.assistanceRequest.findMany(),
   ]);

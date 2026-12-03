@@ -2,8 +2,10 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import {
   answerCallbackQuery,
+  deleteTelegramMessage,
   downloadTelegramFile,
   getTelegramConfig,
+  linkTelegramChat,
   sendTelegramDocument,
   sendTelegramMessage,
 } from "./telegram";
@@ -11,8 +13,13 @@ import {
   generatePassword,
   generateUniqueIdentifier,
   hashPassword,
+  isStrongEnoughPassword,
+  revokeUserSessions,
   verifyPassword,
 } from "./auth";
+import { escapeHtml } from "./html";
+import { rateLimit } from "./rate-limit";
+import { PROOF_EXT, sniffProofType } from "./upload-check";
 import { hasAccessToTemplate, purchaseTemplate } from "./credits";
 import { generateDocumentPdf, type DocumentClause } from "./pdf-generator";
 import { readPrivateFile, savePrivateFile, savePrivateFileAtKey } from "./storage";
@@ -28,6 +35,7 @@ import type { TemplateField, TemplateLayout } from "@/types";
 export interface TelegramUpdate {
   update_id: number;
   message?: {
+    message_id?: number;
     chat?: { id?: number | string };
     text?: string;
     caption?: string;
@@ -68,7 +76,10 @@ const stateKey = (chatId: string) => `tg_state:${chatId}`;
 async function getState(chatId: string): Promise<BotState | null> {
   const row = await prisma.setting.findUnique({ where: { key: stateKey(chatId) } });
   if (!row) return null;
-  return row.value as unknown as BotState;
+  const v = row.value as unknown as BotState & { expiresAt?: number };
+  // Les conversations abandonnées expirent (1 h) : plus de données personnelles conservées indéfiniment.
+  if (typeof v.expiresAt === "number" && v.expiresAt < Date.now()) return null;
+  return v;
 }
 
 async function setState(chatId: string, state: BotState | null) {
@@ -78,8 +89,11 @@ async function setState(chatId: string, state: BotState | null) {
   }
   await prisma.setting.upsert({
     where: { key: stateKey(chatId) },
-    update: { value: state as unknown as Prisma.InputJsonValue },
-    create: { key: stateKey(chatId), value: state as unknown as Prisma.InputJsonValue },
+    update: { value: { ...state, expiresAt: Date.now() + 60 * 60 * 1000 } as unknown as Prisma.InputJsonValue },
+    create: {
+      key: stateKey(chatId),
+      value: { ...state, expiresAt: Date.now() + 60 * 60 * 1000 } as unknown as Prisma.InputJsonValue,
+    },
   });
 }
 
@@ -148,7 +162,7 @@ async function sendMainMenu(chatId: string, userId?: string) {
   await sendTelegramMessage({
     chatId,
     userId: user.id,
-    message: `<b>LES ARCHIVES — Menu principal</b>\nCompte : <code>${user.identifier}</code> (${user.firstName} ${user.lastName})\nSolde disponible : <b>${user.credits} crédits</b>\n\nQue souhaitez-vous faire ?`,
+    message: `<b>LES ARCHIVES — Menu principal</b>\nCompte : <code>${escapeHtml(user.identifier)}</code> (${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)})\nSolde disponible : <b>${user.credits} crédits</b>\n\nQue souhaitez-vous faire ?`,
     replyMarkup: mainMenuMarkup(),
   });
 }
@@ -159,7 +173,7 @@ async function showWallet(chatId: string, userId: string) {
   await sendTelegramMessage({
     chatId,
     userId: user.id,
-    message: `<b>💼 MON COMPTE & PORTEFEUILLE</b>\nIdentifiant : <code>${user.identifier}</code>\nNom : ${user.lastName} ${user.firstName}\nTéléphone : ${user.phone}\nSolde disponible : <b>${user.credits} crédits</b>\nTotal rechargé : ${user.totalRecharged} crédits\nTotal dépensé : ${user.totalSpent} crédits`,
+    message: `<b>💼 MON COMPTE & PORTEFEUILLE</b>\nIdentifiant : <code>${user.identifier}</code>\nNom : ${escapeHtml(user.lastName)} ${escapeHtml(user.firstName)}\nTéléphone : ${escapeHtml(user.phone)}\nSolde disponible : <b>${user.credits} crédits</b>\nTotal rechargé : ${user.totalRecharged} crédits\nTotal dépensé : ${user.totalSpent} crédits`,
     replyMarkup: {
       inline_keyboard: [
         [{ text: "💳 Recharger mon portefeuille", callback_data: "menu:recharge" }],
@@ -1045,16 +1059,25 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       return;
     }
 
+    // Correspondance EXACTE uniquement (jamais sur les derniers chiffres : collisions entre pays).
     const rawPhone = normalizePhone(message.contact.phone_number);
     const digitsOnly = rawPhone.replace(/\D/g, "");
-    const tail8 = digitsOnly.slice(-8);
 
     const user =
       (await prisma.user.findUnique({ where: { phone: rawPhone } })) ||
-      (await prisma.user.findUnique({ where: { phone: `+${digitsOnly}` } })) ||
-      (tail8.length >= 8
-        ? await prisma.user.findFirst({ where: { phone: { endsWith: tail8 } } })
-        : null);
+      (await prisma.user.findUnique({ where: { phone: `+${digitsOnly}` } }));
+
+    if (user && user.telegramChatId && user.telegramChatId !== chatId) {
+      // Un compte déjà lié ne peut pas être "repris" par un autre chat via son numéro.
+      await sendTelegramMessage({
+        chatId,
+        replyMarkup: { remove_keyboard: true },
+        message:
+          "Ce compte est déjà lié à un autre Telegram. Connectez-vous avec votre identifiant et mot de passe.",
+      });
+      await sendMainMenu(chatId);
+      return;
+    }
 
     if (user) {
       if (user.isBlocked) {
@@ -1066,10 +1089,7 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
         });
         return;
       }
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { telegramChatId: chatId, telegramEnabled: true },
-      });
+      await linkTelegramChat(user.id, chatId);
       await setState(chatId, null);
       await sendTelegramMessage({
         chatId,
@@ -1108,10 +1128,7 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       await prisma.setting.delete({ where: { key: settingKey } }).catch(() => null);
       const user = await prisma.user.findUnique({ where: { id: payload.userId } });
       if (user && !user.isBlocked) {
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { telegramChatId: chatId, telegramEnabled: true },
-        });
+        await linkTelegramChat(user.id, chatId);
         await setState(chatId, null);
         await sendTelegramMessage({
           chatId,
@@ -1275,7 +1292,17 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       return;
     }
     if (state.step === "LOGIN_PASS" && text) {
+      // Le mot de passe ne doit pas rester dans l'historique de la conversation.
+      await deleteTelegramMessage(chatId, message?.message_id);
       const identifier = String(state.data.identifier || "");
+      if (!(await rateLimit("tg-login-id", identifier, 10, 15 * 60 * 1000))) {
+        await setState(chatId, null);
+        await sendTelegramMessage({
+          chatId,
+          message: "Trop de tentatives sur ce compte. Réessayez dans 15 minutes ou contactez le support.",
+        });
+        return;
+      }
       const recentFails = await prisma.auditLog.count({
         where: {
           action: "TG_LOGIN_FAILED",
@@ -1310,16 +1337,13 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
         return;
       }
 
-      await prisma.user.update({
-        where: { id: candidate.id },
-        data: { telegramChatId: chatId, telegramEnabled: true, lastLoginAt: new Date() },
-      });
+      await linkTelegramChat(candidate.id, chatId, { lastLoginAt: new Date() });
       await setState(chatId, null);
       await sendTelegramMessage({
         chatId,
         userId: candidate.id,
         replyMarkup: { remove_keyboard: true },
-        message: `✅ Connexion réussie ! Bonjour <b>${candidate.firstName}</b>.`,
+        message: `✅ Connexion réussie ! Bonjour <b>${escapeHtml(candidate.firstName)}</b>.`,
       });
       await sendMainMenu(chatId, candidate.id);
       return;
@@ -1327,6 +1351,7 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
 
     // Changement de mot de passe
     if (state.step === "CHANGE_PASS_OLD" && linkedUser && text) {
+      await deleteTelegramMessage(chatId, message?.message_id);
       const full = await prisma.user.findUnique({ where: { id: linkedUser.id } });
       if (!full || !(await verifyPassword(text, full.passwordHash))) {
         await sendTelegramMessage({
@@ -1345,11 +1370,13 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       return;
     }
     if (state.step === "CHANGE_PASS_NEW" && linkedUser && text) {
-      if (text.length < 8) {
+      await deleteTelegramMessage(chatId, message?.message_id);
+      if (!isStrongEnoughPassword(text)) {
         await sendTelegramMessage({
           chatId,
           userId: linkedUser.id,
-          message: "Le mot de passe doit contenir au moins 8 caractères. Réessayez :",
+          message:
+            "Le mot de passe doit contenir au moins 8 caractères, dont une lettre et un chiffre. Réessayez :",
         });
         return;
       }
@@ -1358,6 +1385,7 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
         where: { id: linkedUser.id },
         data: { passwordHash },
       });
+      await revokeUserSessions(linkedUser.id); // déconnecte les sessions web existantes
       await setState(chatId, null);
       await createNotification(linkedUser.id, {
         type: "SYSTEM",
@@ -1402,8 +1430,17 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
         await setState(chatId, null);
         await sendTelegramMessage({
           chatId,
-          message: `Un compte existe déjà avec ce numéro (<code>${exists.identifier}</code>). Connectez-vous avec votre identifiant et mot de passe.`,
+          message:
+            "Ce numéro est déjà associé à un compte. Connectez-vous avec votre identifiant et votre mot de passe, ou contactez le support si vous les avez perdus.",
           replyMarkup: unlinkedMenuMarkup(),
+        });
+        return;
+      }
+      if (!(await rateLimit("tg-register", chatId, 2, 24 * 60 * 60 * 1000))) {
+        await setState(chatId, null);
+        await sendTelegramMessage({
+          chatId,
+          message: "Trop de créations de compte depuis ce chat. Contactez le support.",
         });
         return;
       }
@@ -1433,7 +1470,7 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
         },
       });
       await notifyAdminsTelegram(
-        `👤 <b>Nouvelle inscription (Telegram)</b>\nNom : ${created.firstName} ${created.lastName}\nID : <code>${created.identifier}</code>\nTél : ${created.phone}`
+        `👤 <b>Nouvelle inscription (Telegram)</b>\nNom : ${escapeHtml(created.firstName)} ${escapeHtml(created.lastName)}\nID : <code>${escapeHtml(created.identifier)}</code>\nTél : ${escapeHtml(created.phone)}`
       );
       await sendTelegramMessage({
         chatId,
@@ -1472,8 +1509,8 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
         userId: linkedUser?.id,
         message:
           matches.length === 0
-            ? `Aucun template trouvé pour « ${text} ».`
-            : `<b>🔍 Résultats pour « ${text} » :</b>`,
+            ? `Aucun template trouvé pour « ${escapeHtml(text)} ».`
+            : `<b>🔍 Résultats pour « ${escapeHtml(text)} » :</b>`,
         replyMarkup: { inline_keyboard: rows },
       });
       return;
@@ -1484,11 +1521,11 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       const amountFcfa = parseInt(text.replace(/\D/g, ""), 10);
       const rate = await getFcfaPerCredit();
       const credits = Math.floor(amountFcfa / rate);
-      if (!amountFcfa || credits <= 0) {
+      if (!amountFcfa || credits <= 0 || amountFcfa > 5_000_000) {
         await sendTelegramMessage({
           chatId,
           userId: linkedUser.id,
-          message: `Montant invalide. Minimum : ${rate} FCFA.`,
+          message: `Montant invalide. Minimum : ${rate} FCFA, maximum : 5 000 000 FCFA.`,
         });
         return;
       }
@@ -1514,11 +1551,16 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       if (fileId) {
         const dl = await downloadTelegramFile(fileId);
         if (dl) {
-          proofUrl = await savePrivateFile(
-            "proofs",
-            docFile?.file_name || dl.filename || "proof.jpg",
-            dl.buffer
-          );
+          const kind = dl.buffer.length <= 5 * 1024 * 1024 ? sniffProofType(dl.buffer) : null;
+          if (!kind) {
+            await sendTelegramMessage({
+              chatId,
+              userId: linkedUser.id,
+              message: "❌ Fichier refusé : envoyez une image JPG/PNG/WEBP ou un PDF de 5 Mo maximum.",
+            });
+            return;
+          }
+          proofUrl = await savePrivateFile("proofs", `proof${PROOF_EXT[kind]}`, dl.buffer);
           if (!paymentRef) paymentRef = "Preuve Telegram";
         }
       }
@@ -1532,6 +1574,28 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
         return;
       }
 
+      if (paymentRef && paymentRef !== "Preuve Telegram") {
+        const dup = await prisma.recharge.findFirst({
+          where: { paymentRef, status: { in: ["PENDING", "APPROVED"] } },
+          select: { id: true },
+        });
+        if (dup) {
+          await sendTelegramMessage({
+            chatId,
+            userId: linkedUser.id,
+            message: "❌ Cette référence de transaction a déjà été utilisée.",
+          });
+          return;
+        }
+      }
+      if (!(await rateLimit("recharge", linkedUser.id, 10, 60 * 60 * 1000))) {
+        await sendTelegramMessage({
+          chatId,
+          userId: linkedUser.id,
+          message: "Trop de demandes de recharge. Réessayez plus tard.",
+        });
+        return;
+      }
       const recharge = await prisma.recharge.create({
         data: {
           userId: linkedUser.id,
@@ -1555,7 +1619,7 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       });
 
       await notifyAdminsTelegram(
-        `🔔 <b>Nouvelle recharge en attente (Telegram)</b>\nClient : <code>${linkedUser.identifier}</code> (${linkedUser.firstName})\nMontant : <b>${amountFcfa.toLocaleString("fr-FR")} FCFA</b> (${credits} cr.)\nRéf : ${paymentRef || "Preuve jointe"}\nID : <code>${recharge.id}</code>`
+        `🔔 <b>Nouvelle recharge en attente (Telegram)</b>\nClient : <code>${escapeHtml(linkedUser.identifier)}</code> (${escapeHtml(linkedUser.firstName)})\nMontant : <b>${amountFcfa.toLocaleString("fr-FR")} FCFA</b> (${credits} cr.)\nRéf : ${escapeHtml(paymentRef || "Preuve jointe")}\nID : <code>${recharge.id}</code>`
       );
 
       await sendTelegramMessage({
@@ -1672,6 +1736,11 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
         ? (catRaw as (typeof validCats)[number])
         : "GENERAL";
 
+      if (!(await rateLimit("tg-support", chatId, 10, 60 * 60 * 1000))) {
+        await setState(chatId, null);
+        await sendTelegramMessage({ chatId, message: "Trop de demandes. Réessayez plus tard." });
+        return;
+      }
       await prisma.assistanceRequest.create({
         data: {
           userId: linkedUser?.id,
@@ -1686,8 +1755,8 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       await setState(chatId, null);
       await notifyAdminsTelegram(
         `🆘 <b>Nouveau ticket support (${category})</b>\nDe : ${
-          linkedUser ? `${linkedUser.identifier} (${linkedUser.firstName})` : `Telegram ${chatId}`
-        }\nMessage : ${text.slice(0, 200)}`
+          linkedUser ? `${escapeHtml(linkedUser.identifier)} (${escapeHtml(linkedUser.firstName)})` : `Telegram ${chatId}`
+        }\nMessage : ${escapeHtml(text.slice(0, 200))}`
       );
       await sendTelegramMessage({
         chatId,

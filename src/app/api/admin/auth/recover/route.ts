@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { getClientIp } from "@/lib/client-ip";
+import { rateLimit, TOO_MANY } from "@/lib/rate-limit";
 
 const schema = z.object({
   identifier: z.string().min(4).max(30),
@@ -9,6 +11,9 @@ const schema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  if (!(await rateLimit("admin-recover", getClientIp(req.headers), 3, 60 * 60 * 1000))) {
+    return NextResponse.json(TOO_MANY, { status: 429 });
+  }
   try {
     const body = await req.json();
     const data = schema.parse(body);

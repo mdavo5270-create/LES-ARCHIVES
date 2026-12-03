@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { generateDocumentPdf } from "@/lib/pdf-generator";
 import { savePrivateFile } from "@/lib/storage";
 import { createNotification } from "@/lib/notifications";
+import { rateLimit, TOO_MANY } from "@/lib/rate-limit";
 import type { TemplateField, TemplateLayout } from "@/types";
 
 const clauseSchema = z.object({
@@ -15,7 +16,7 @@ const clauseSchema = z.object({
 
 const schema = z.object({
   templateId: z.string(),
-  fieldValues: z.record(z.string()),
+  fieldValues: z.record(z.string().max(5000)).refine((o) => Object.keys(o).length <= 100, "Trop de champs"),
   clauses: z.array(clauseSchema).max(20).optional(),
   title: z.string().min(1).max(200),
 });
@@ -26,8 +27,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
   }
 
+  // Protège CPU et stockage : un accès temporaire ne permet pas de générer des PDF sans limite.
+  if (!(await rateLimit("generate-pdf", user.id, 30, 60 * 60 * 1000))) {
+    return NextResponse.json(TOO_MANY, { status: 429 });
+  }
+
   try {
-    const body = await req.json();
+    const raw = await req.text();
+    if (raw.length > 200_000) {
+      return NextResponse.json({ error: "Requête trop volumineuse" }, { status: 413 });
+    }
+    const body = JSON.parse(raw);
     const data = schema.parse(body);
 
     const template = await prisma.template.findUnique({
@@ -46,6 +56,11 @@ export async function POST(req: NextRequest) {
     }
 
     const fields = (template.fields as unknown as TemplateField[]) || [];
+    // Seules les clés déclarées par le template sont conservées.
+    const allowedKeys = new Set(fields.map((f) => f.key));
+    data.fieldValues = Object.fromEntries(
+      Object.entries(data.fieldValues).filter(([k]) => allowedKeys.has(k))
+    );
     for (const f of fields) {
       if (f.required) {
         const val = data.fieldValues[f.key];

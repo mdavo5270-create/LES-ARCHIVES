@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAdminPermission, generatePassword, hashPassword } from "@/lib/auth";
+import {
+  requireAdminPermission,
+  generatePassword,
+  hashPassword,
+  revokeUserSessions,
+} from "@/lib/auth";
 import { adminAdjustCredits } from "@/lib/credits";
 import { prisma } from "@/lib/prisma";
 import { createNotification } from "@/lib/notifications";
@@ -10,7 +15,7 @@ const patchSchema = z.object({
   action: z.enum(["TOGGLE_BLOCK", "ADJUST_CREDITS", "RESET_PASSWORD", "UPDATE_PROFILE"]),
   isBlocked: z.boolean().optional(),
   adjustMode: z.enum(["CREDIT", "DEBIT"]).optional(),
-  amount: z.number().int().positive().optional(),
+  amount: z.number().int().positive().max(1_000_000).optional(),
   reason: z.string().max(300).optional(),
   firstName: z.string().min(2).max(60).optional(),
   lastName: z.string().min(2).max(60).optional(),
@@ -110,6 +115,12 @@ export async function PATCH(
       if (!financeAdmin) {
         return NextResponse.json({ error: "Permission finances requise" }, { status: 403 });
       }
+      if (target.id === admin.id) {
+        return NextResponse.json(
+          { error: "Vous ne pouvez pas ajuster votre propre portefeuille." },
+          { status: 400 }
+        );
+      }
       if (!data.adjustMode || !data.amount || !data.reason?.trim()) {
         return NextResponse.json(
           { error: "Type, montant positif et justification sont requis." },
@@ -133,6 +144,7 @@ export async function PATCH(
         where: { id },
         data: { passwordHash },
       });
+      await revokeUserSessions(id);
       await prisma.auditLog.create({
         data: {
           userId: admin.id,

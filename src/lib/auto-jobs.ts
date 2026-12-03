@@ -17,6 +17,32 @@ async function runMaintenanceCycle() {
     data: { isActive: false },
   });
 
+  // Purge technique : compteurs de limitation de débit, jetons de liaison Telegram expirés,
+  // états de conversation Telegram abandonnés, secrets 2FA en attente expirés.
+  await prisma.auditLog
+    .deleteMany({
+      where: { action: { startsWith: "RL:" }, createdAt: { lt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
+    })
+    .catch(() => null);
+  const techRows = await prisma.setting
+    .findMany({
+      where: {
+        OR: [
+          { key: { startsWith: "tg_link:" } },
+          { key: { startsWith: "tg_state:" } },
+          { key: { startsWith: "2fa_pending:" } },
+        ],
+      },
+    })
+    .catch(() => []);
+  for (const row of techRows) {
+    const v = row.value as { expiresAt?: number } | null;
+    const expired = typeof v?.expiresAt === "number" && v.expiresAt < now.getTime();
+    if (expired) {
+      await prisma.setting.delete({ where: { key: row.key } }).catch(() => null);
+    }
+  }
+
   const inFourHours = new Date(now.getTime() + 4 * 60 * 60 * 1000);
   const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 

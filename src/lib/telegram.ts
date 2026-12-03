@@ -209,3 +209,36 @@ export async function downloadTelegramFile(
   const filename = filePath.split("/").pop() || `telegram_${Date.now()}.bin`;
   return { buffer, filename };
 }
+
+/**
+ * Lie un chat Telegram à un compte en garantissant qu'un chat n'est lié qu'à UN seul compte
+ * (évite l'affichage des données d'un autre compte lorsque plusieurs comptes partagent un chat).
+ */
+export async function linkTelegramChat(
+  userId: string,
+  chatId: string,
+  extra: Prisma.UserUpdateInput = {}
+) {
+  await prisma.$transaction([
+    prisma.user.updateMany({
+      where: { telegramChatId: chatId, id: { not: userId } },
+      data: { telegramChatId: null },
+    }),
+    prisma.user.update({
+      where: { id: userId },
+      data: { telegramChatId: chatId, telegramEnabled: true, ...extra },
+    }),
+  ]);
+}
+
+/** Supprime un message du chat (ex: message contenant un mot de passe saisi par l'utilisateur). */
+export async function deleteTelegramMessage(chatId: string, messageId?: number) {
+  if (!messageId) return;
+  const cfg = await getTelegramConfig();
+  if (!cfg.botToken) return;
+  await fetch(`https://api.telegram.org/bot${cfg.botToken}/deleteMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, message_id: messageId }),
+  }).catch(() => null);
+}

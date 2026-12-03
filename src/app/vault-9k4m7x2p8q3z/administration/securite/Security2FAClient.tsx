@@ -13,10 +13,17 @@ export function Security2FAClient({ initialEnabled }: { initialEnabled: boolean 
   const [error, setError] = useState("");
 
   async function generate() {
+    const password = window.prompt("Confirmez votre mot de passe administrateur :");
+    if (!password) return;
+    const totp = enabled ? window.prompt("Code 2FA actuel (6 chiffres) :") : "";
     setLoading(true);
     setError("");
     try {
-      const res = await fetch("/api/admin/security/2fa", { method: "POST" });
+      const res = await fetch("/api/admin/security/2fa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password, code: totp }),
+      });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Erreur");
       setSecret(d.secret);
@@ -54,11 +61,24 @@ export function Security2FAClient({ initialEnabled }: { initialEnabled: boolean 
 
   async function disable() {
     if (!confirm("Désactiver la double authentification 2FA sur votre compte ?")) return;
+    const password = window.prompt("Confirmez votre mot de passe administrateur :");
+    if (!password) return;
+    const totp = window.prompt("Code 2FA actuel (6 chiffres) :");
+    if (!totp) return;
     setLoading(true);
+    setError("");
     try {
-      await fetch("/api/admin/security/2fa", { method: "DELETE" });
+      const res = await fetch("/api/admin/security/2fa", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password, code: totp }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || "Erreur");
       setEnabled(false);
       router.refresh();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Erreur");
     } finally {
       setLoading(false);
     }

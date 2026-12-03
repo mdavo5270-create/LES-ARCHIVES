@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdminPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { notifyAdminsTelegram } from "@/lib/notifications";
+import { escapeHtml } from "@/lib/html";
 import {
   getAllowCustomRecharge,
   getFcfaPerCredit,
@@ -24,8 +26,8 @@ const schema = z.object({
   identity: z
     .object({
       platformName: z.string().min(2).max(100),
-      logoUrl: z.string().max(400),
-      faviconUrl: z.string().max(400),
+      logoUrl: z.string().max(400).refine((v) => v === "" || /^(https:\/\/|\/)/.test(v), "URL https ou chemin relatif uniquement"),
+      faviconUrl: z.string().max(400).refine((v) => v === "" || /^(https:\/\/|\/)/.test(v), "URL https ou chemin relatif uniquement"),
       contactInfo: z.string().max(400),
     })
     .optional(),
@@ -71,6 +73,13 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const data = schema.parse(body);
 
+    // Le numéro de réception des paiements est la donnée la plus sensible : on détecte et on alerte.
+    const previousPayment = await getPaymentInstructions();
+    const paymentChanged =
+      previousPayment.accountNumber !== data.paymentInstructions.accountNumber ||
+      previousPayment.accountName !== data.paymentInstructions.accountName ||
+      previousPayment.provider !== data.paymentInstructions.provider;
+
     await Promise.all([
       setSetting("fcfa_per_credit", data.fcfaPerCredit),
       setSetting("temporary_access_hours", data.temporaryAccessHours),
@@ -87,6 +96,20 @@ export async function POST(req: NextRequest) {
         details: data,
       },
     });
+
+    if (paymentChanged) {
+      await prisma.auditLog.create({
+        data: {
+          userId: admin.id,
+          action: "PAYMENT_INSTRUCTIONS_CHANGED",
+          entity: "Setting",
+          details: { from: previousPayment, to: data.paymentInstructions },
+        },
+      });
+      await notifyAdminsTelegram(
+        `⚠️ <b>Coordonnées de paiement modifiées</b>\nPar : <code>${escapeHtml(admin.identifier)}</code>\nNouveau numéro : <code>${escapeHtml(data.paymentInstructions.accountNumber)}</code> (${escapeHtml(data.paymentInstructions.accountName)})\nSi ce n'est pas vous, bloquez ce compte immédiatement.`
+      );
+    }
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {

@@ -1,13 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { generatePassword, hashPassword, requireAdminPermission } from "@/lib/auth";
+import {
+  generatePassword,
+  hashPassword,
+  requireAdminPermission,
+  revokeUserSessions,
+} from "@/lib/auth";
+import { ALL_PERMISSIONS } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 
 const patchSchema = z.object({
   adminRole: z
     .enum(["SUPER_ADMIN", "ADMIN", "FINANCE_MANAGER", "CONTENT_MANAGER", "SUPPORT_AGENT"])
     .optional(),
-  permissions: z.array(z.string()).nullable().optional(),
+  permissions: z
+    .array(z.enum(ALL_PERMISSIONS as [string, ...string[]]))
+    .nullable()
+    .optional(),
   isBlocked: z.boolean().optional(),
   resetPassword: z.boolean().optional(),
 });
@@ -39,6 +48,21 @@ export async function PATCH(
       );
     }
 
+    // Garde-fou : on ne peut jamais retirer le dernier Super Administrateur actif.
+    const demotes = data.adminRole && data.adminRole !== "SUPER_ADMIN";
+    const blocks = data.isBlocked === true;
+    if (target.adminRole === "SUPER_ADMIN" && (demotes || blocks)) {
+      const otherSupers = await prisma.user.count({
+        where: { role: "ADMIN", adminRole: "SUPER_ADMIN", isBlocked: false, id: { not: target.id } },
+      });
+      if (otherSupers === 0) {
+        return NextResponse.json(
+          { error: "Impossible : il doit rester au moins un Super Administrateur actif." },
+          { status: 400 }
+        );
+      }
+    }
+
     let newPassword: string | undefined;
     const updateData: Record<string, unknown> = {};
     if (data.adminRole) updateData.adminRole = data.adminRole;
@@ -53,6 +77,10 @@ export async function PATCH(
       where: { id },
       data: updateData,
     });
+    // Changement de rôle, blocage ou nouveau mot de passe : toutes les sessions en cours sont révoquées.
+    if (newPassword || data.adminRole || data.isBlocked !== undefined || data.permissions !== undefined) {
+      await revokeUserSessions(id);
+    }
 
     await prisma.auditLog.create({
       data: {

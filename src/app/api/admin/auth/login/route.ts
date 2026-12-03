@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminSession, verifyPassword } from "@/lib/auth";
 import { verifyTotpCode } from "@/lib/totp";
+import { decryptSecret } from "@/lib/secret-box";
+import { getClientIp } from "@/lib/client-ip";
 import { prisma } from "@/lib/prisma";
 
 const schema = z.object({
@@ -13,14 +15,10 @@ const schema = z.object({
 const MAX_ATTEMPTS = 5;
 const WINDOW_MS = 15 * 60 * 1000;
 
-function getClientIp(req: NextRequest): string {
-  const fwd = req.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  return req.headers.get("x-real-ip") || "unknown";
-}
+const MAX_ATTEMPTS_PER_ACCOUNT = 15; // seuil plus haut que par IP : évite qu'un tiers verrouille un admin en 5 essais
 
 export async function POST(req: NextRequest) {
-  const ip = getClientIp(req);
+  const ip = getClientIp(req.headers);
   const userAgent = req.headers.get("user-agent")?.slice(0, 250) || undefined;
 
   try {
@@ -29,15 +27,16 @@ export async function POST(req: NextRequest) {
     const identifier = data.identifier.trim().toUpperCase();
 
     const since = new Date(Date.now() - WINDOW_MS);
-    const recentFails = await prisma.adminLoginLog.count({
-      where: {
-        success: false,
-        createdAt: { gte: since },
-        OR: [{ ip }, { identifier }],
-      },
-    });
+    const [failsByIp, failsByAccount] = await Promise.all([
+      prisma.adminLoginLog.count({
+        where: { success: false, createdAt: { gte: since }, ip },
+      }),
+      prisma.adminLoginLog.count({
+        where: { success: false, createdAt: { gte: since }, identifier },
+      }),
+    ]);
 
-    if (recentFails >= MAX_ATTEMPTS) {
+    if (failsByIp >= MAX_ATTEMPTS || failsByAccount >= MAX_ATTEMPTS_PER_ACCOUNT) {
       return NextResponse.json(
         {
           error:
@@ -105,7 +104,9 @@ export async function POST(req: NextRequest) {
       if (!data.totpCode) {
         return NextResponse.json({ requiresTwoFactor: true });
       }
-      const ok2fa = verifyTotpCode(user.twoFactorSecret, data.totpCode);
+      const step = verifyTotpCode(decryptSecret(user.twoFactorSecret), data.totpCode);
+      // Rejeu interdit : un pas TOTP déjà consommé est refusé.
+      const ok2fa = step !== null && step > (user.lastTotpStep ?? 0);
       if (!ok2fa) {
         await prisma.adminLoginLog.create({
           data: {
@@ -127,7 +128,12 @@ export async function POST(req: NextRequest) {
     await Promise.all([
       prisma.user.update({
         where: { id: user.id },
-        data: { lastLoginAt: new Date() },
+        data: {
+          lastLoginAt: new Date(),
+          ...(user.twoFactorEnabled && user.twoFactorSecret
+            ? { lastTotpStep: verifyTotpCode(decryptSecret(user.twoFactorSecret), data.totpCode ?? "") ?? undefined }
+            : {}),
+        },
       }),
       prisma.adminLoginLog.create({
         data: {
