@@ -4,24 +4,50 @@ import bcrypt from "bcryptjs";
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log("🌱 Seed LES ARCHIVES...");
+  console.log("Seed LES ARCHIVES...");
 
   // Admin
-  const adminHash = await bcrypt.hash(process.env.ADMIN_PASSWORD || "Admin@2026!", 12);
+  const adminHash = await bcrypt.hash(process.env.ADMIN_PASSWORD || "pilopolo", 12);
   const admin = await prisma.user.upsert({
     where: { phone: process.env.ADMIN_PHONE || "+22997000000" },
-    update: {},
+    update: { passwordHash: adminHash, identifier: "ARC0000001", adminRole: "SUPER_ADMIN" },
     create: {
-      identifier: "ARCH-2026-00001",
+      identifier: "ARC0000001",
       firstName: "Admin",
       lastName: "Archives",
       phone: process.env.ADMIN_PHONE || "+22997000000",
       passwordHash: adminHash,
       role: "ADMIN",
+      adminRole: "SUPER_ADMIN",
       credits: 0,
     },
   });
   console.log("Admin créé:", admin.identifier);
+
+  // Paramètres par défaut
+  const defaultSettings = [
+    { key: "fcfa_per_credit", value: 100 },
+    { key: "temporary_access_hours", value: 24 },
+    { key: "allow_custom_recharge", value: true },
+    {
+      key: "payment_instructions",
+      value: {
+        provider: "MTN Mobile Money / Moov Money / Celtiis Cash",
+        accountNumber: "+229 97 00 00 00",
+        accountName: "LES ARCHIVES",
+        instructions:
+          "Effectuez le dépôt Mobile Money du montant exact du pack choisi, puis indiquez la référence de transaction ou joignez votre capture de paiement.",
+      },
+    },
+  ];
+
+  for (const s of defaultSettings) {
+    await prisma.setting.upsert({
+      where: { key: s.key },
+      update: {},
+      create: { key: s.key, value: s.value },
+    });
+  }
 
   // Packages de crédits
   const packages = [
@@ -57,7 +83,7 @@ async function main() {
     create: {
       name: "Quittances",
       slug: "quittances",
-      description: "Quittances de loyer et autres",
+      description: "Quittances de loyer et reçus de paiement",
       order: 2,
     },
   });
@@ -67,26 +93,52 @@ async function main() {
     create: {
       name: "Attestations",
       slug: "attestations",
-      description: "Attestations diverses",
+      description: "Attestations diverses (travail, stage, résidence)",
       order: 3,
+    },
+  });
+  const catCommerce = await prisma.category.upsert({
+    where: { slug: "factures-devis" },
+    update: {},
+    create: {
+      name: "Factures & Devis",
+      slug: "factures-devis",
+      description: "Factures commerciales, devis et bons de commande",
+      order: 4,
     },
   });
 
   // Templates exemples
   await prisma.template.upsert({
     where: { slug: "contrat-de-location" },
-    update: {},
+    update: {
+      keywords: "bail location appartement maison logement proprietaire locataire loyer",
+      layout: {
+        headerTitle: "CONTRAT DE BAIL D'HABITATION",
+        headerSubtitle: "Convention de location à usage d'habitation",
+        referencePrefix: "BAIL",
+        bodyTemplate:
+          "Entre les soussignés :\n\nLe Bailleur : {{proprietaire}}, ci-après dénommé « le Propriétaire »,\nEt le Preneur : {{locataire}}, ci-après dénommé « le Locataire ».\n\nIl a été convenu et arrêté ce qui suit :\n\nArticle 1 — Objet et désignation\nLe Propriétaire donne en location au Locataire le bien situé à l'adresse suivante :\n{{adresse}}\n\nArticle 2 — Durée du contrat\nLe présent bail est consenti pour une durée de {{duree}}, prenant effet le {{date_debut}}.\n\nArticle 3 — Loyer\nLe loyer mensuel est fixé à la somme de {{loyer}} FCFA.\n\nArticle 4 — Conditions particulières\n{{conditions}}",
+        footerText: "LES ARCHIVES — Contrat de location établi en deux exemplaires originaux",
+        showSignature: true,
+        signatureLeftLabel: "Le Propriétaire",
+        signatureRightLabel: "Le Locataire",
+        allowCustomClauses: true,
+      },
+    },
     create: {
       name: "Contrat de location",
       slug: "contrat-de-location",
       description:
-        "Modèle de contrat de location de logement. Personnalisable (propriétaire, locataire, loyer, durée...).",
+        "Modèle de contrat de location de logement. Personnalisable (propriétaire, locataire, loyer, durée, clauses...).",
+      keywords: "bail location appartement maison logement proprietaire locataire loyer",
       categoryId: catContrat.id,
       originalFileKey: "templates/contrat-location.pdf",
       temporaryPrice: 5,
       permanentPrice: 30,
       isPublished: true,
       isVisible: true,
+      order: 1,
       fields: [
         { key: "proprietaire", label: "Nom du propriétaire", type: "text", required: true },
         { key: "locataire", label: "Nom du locataire", type: "text", required: true },
@@ -96,22 +148,50 @@ async function main() {
         { key: "date_debut", label: "Date de début", type: "date", required: true },
         { key: "conditions", label: "Conditions particulières", type: "textarea", required: false },
       ],
+      layout: {
+        headerTitle: "CONTRAT DE BAIL D'HABITATION",
+        headerSubtitle: "Convention de location à usage d'habitation",
+        referencePrefix: "BAIL",
+        bodyTemplate:
+          "Entre les soussignés :\n\nLe Bailleur : {{proprietaire}}, ci-après dénommé « le Propriétaire »,\nEt le Preneur : {{locataire}}, ci-après dénommé « le Locataire ».\n\nIl a été convenu et arrêté ce qui suit :\n\nArticle 1 — Objet et désignation\nLe Propriétaire donne en location au Locataire le bien situé à l'adresse suivante :\n{{adresse}}\n\nArticle 2 — Durée du contrat\nLe présent bail est consenti pour une durée de {{duree}}, prenant effet le {{date_debut}}.\n\nArticle 3 — Loyer\nLe loyer mensuel est fixé à la somme de {{loyer}} FCFA.\n\nArticle 4 — Conditions particulières\n{{conditions}}",
+        footerText: "LES ARCHIVES — Contrat de location établi en deux exemplaires originaux",
+        showSignature: true,
+        signatureLeftLabel: "Le Propriétaire",
+        signatureRightLabel: "Le Locataire",
+        allowCustomClauses: true,
+      },
     },
   });
 
   await prisma.template.upsert({
     where: { slug: "quittance-de-loyer" },
-    update: {},
+    update: {
+      keywords: "quittance loyer recu paiement mensuel bailleur locataire",
+      layout: {
+        headerTitle: "QUITTANCE DE LOYER",
+        headerSubtitle: "Reçu officiel de paiement de loyer",
+        referencePrefix: "QUIT",
+        bodyTemplate:
+          "Je soussigné(e) {{proprietaire}}, propriétaire du logement situé à {{adresse}}, déclare avoir reçu de Madame / Monsieur {{locataire}} la somme de {{montant}} FCFA au titre du loyer de la période : {{periode}}.\n\nPaiement effectué le {{date_paiement}}.\n\nDont quittance, sous réserve de tous droits.",
+        footerText: "LES ARCHIVES — Quittance de loyer",
+        showSignature: true,
+        signatureLeftLabel: "Cachet / Propriétaire",
+        signatureRightLabel: "Le Locataire",
+        allowCustomClauses: true,
+      },
+    },
     create: {
       name: "Quittance de loyer",
       slug: "quittance-de-loyer",
-      description: "Quittance de loyer mensuelle.",
+      description: "Quittance de loyer mensuelle professionnelle prête à remettre au locataire.",
+      keywords: "quittance loyer recu paiement mensuel bailleur locataire",
       categoryId: catQuittance.id,
       originalFileKey: "templates/quittance-loyer.pdf",
       temporaryPrice: 3,
       permanentPrice: 15,
       isPublished: true,
       isVisible: true,
+      order: 2,
       fields: [
         { key: "proprietaire", label: "Nom du propriétaire / bailleur", type: "text", required: true },
         { key: "locataire", label: "Nom du locataire", type: "text", required: true },
@@ -120,22 +200,50 @@ async function main() {
         { key: "montant", label: "Montant reçu (FCFA)", type: "number", required: true },
         { key: "date_paiement", label: "Date de paiement", type: "date", required: true },
       ],
+      layout: {
+        headerTitle: "QUITTANCE DE LOYER",
+        headerSubtitle: "Reçu officiel de paiement de loyer",
+        referencePrefix: "QUIT",
+        bodyTemplate:
+          "Je soussigné(e) {{proprietaire}}, propriétaire du logement situé à {{adresse}}, déclare avoir reçu de Madame / Monsieur {{locataire}} la somme de {{montant}} FCFA au titre du loyer de la période : {{periode}}.\n\nPaiement effectué le {{date_paiement}}.\n\nDont quittance, sous réserve de tous droits.",
+        footerText: "LES ARCHIVES — Quittance de loyer",
+        showSignature: true,
+        signatureLeftLabel: "Cachet / Propriétaire",
+        signatureRightLabel: "Le Locataire",
+        allowCustomClauses: true,
+      },
     },
   });
 
   await prisma.template.upsert({
     where: { slug: "attestation-de-travail" },
-    update: {},
+    update: {
+      keywords: "attestation travail emploi employe entreprise certificat",
+      layout: {
+        headerTitle: "ATTESTATION DE TRAVAIL",
+        headerSubtitle: "Document administratif employeur",
+        referencePrefix: "ATT",
+        bodyTemplate:
+          "Je soussigné(e), représentant la société {{entreprise}}, atteste par la présente que Madame / Monsieur {{employe}} est employé(e) au sein de notre structure en qualité de {{poste}}, et ce depuis le {{date_embauche}}.\n\nLa présente attestation est délivrée à l'intéressé(e) pour servir et valoir ce que de droit.\n\nFait à {{lieu}}, le {{date_attestation}}.",
+        footerText: "LES ARCHIVES — Attestation de travail",
+        showSignature: true,
+        signatureLeftLabel: "Direction / Employeur",
+        signatureRightLabel: "Cachet de l'entreprise",
+        allowCustomClauses: true,
+      },
+    },
     create: {
       name: "Attestation de travail",
       slug: "attestation-de-travail",
-      description: "Attestation de travail pour employé.",
+      description: "Attestation de travail officielle pour employé.",
+      keywords: "attestation travail emploi employe entreprise certificat",
       categoryId: catAttestation.id,
       originalFileKey: "templates/attestation-travail.pdf",
       temporaryPrice: 4,
       permanentPrice: 20,
       isPublished: true,
       isVisible: true,
+      order: 3,
       fields: [
         { key: "entreprise", label: "Raison sociale de l'entreprise", type: "text", required: true },
         { key: "employe", label: "Nom de l'employé", type: "text", required: true },
@@ -144,11 +252,73 @@ async function main() {
         { key: "lieu", label: "Lieu", type: "text", required: true },
         { key: "date_attestation", label: "Date de l'attestation", type: "date", required: true },
       ],
+      layout: {
+        headerTitle: "ATTESTATION DE TRAVAIL",
+        headerSubtitle: "Document administratif employeur",
+        referencePrefix: "ATT",
+        bodyTemplate:
+          "Je soussigné(e), représentant la société {{entreprise}}, atteste par la présente que Madame / Monsieur {{employe}} est employé(e) au sein de notre structure en qualité de {{poste}}, et ce depuis le {{date_embauche}}.\n\nLa présente attestation est délivrée à l'intéressé(e) pour servir et valoir ce que de droit.\n\nFait à {{lieu}}, le {{date_attestation}}.",
+        footerText: "LES ARCHIVES — Attestation de travail",
+        showSignature: true,
+        signatureLeftLabel: "Direction / Employeur",
+        signatureRightLabel: "Cachet de l'entreprise",
+        allowCustomClauses: true,
+      },
+    },
+  });
+
+  await prisma.template.upsert({
+    where: { slug: "facture-professionnelle" },
+    update: {},
+    create: {
+      name: "Facture professionnelle",
+      slug: "facture-professionnelle",
+      description: "Modèle de facture commerciale avec tableau détaillé des prestations, montants en FCFA et signatures.",
+      keywords: "facture devis proforma prestation vente commerce fcfa tableau",
+      categoryId: catCommerce.id,
+      originalFileKey: "templates/facture-pro.pdf",
+      temporaryPrice: 5,
+      permanentPrice: 25,
+      isPublished: true,
+      isVisible: true,
+      order: 4,
+      fields: [
+        { key: "emetteur", label: "Entreprise émettrice", type: "text", required: true },
+        { key: "client", label: "Client / Destinataire", type: "text", required: true },
+        { key: "numero_facture", label: "Numéro de facture", type: "text", required: true, placeholder: "FAC-2026-001" },
+        { key: "date_facture", label: "Date d'émission", type: "date", required: true },
+        {
+          key: "lignes",
+          label: "Détail des prestations / articles",
+          type: "table",
+          required: true,
+          columns: [
+            { key: "designation", label: "Désignation", type: "text" },
+            { key: "quantite", label: "Qté", type: "number" },
+            { key: "prix_unitaire", label: "P.U (FCFA)", type: "number" },
+            { key: "total", label: "Total (FCFA)", type: "number" },
+          ],
+        },
+        { key: "total_ttc", label: "Net à payer (FCFA)", type: "number", required: true },
+        { key: "modalites", label: "Modalités de paiement", type: "textarea", required: false, placeholder: "Paiement par virement ou Mobile Money sous 15 jours." },
+      ],
+      layout: {
+        headerTitle: "FACTURE COMMERCIALE",
+        headerSubtitle: "Document comptable officiel",
+        referencePrefix: "FAC",
+        bodyTemplate:
+          "Émetteur : {{emetteur}}\nClient : {{client}}\nFacture N° : {{numero_facture}}   |   Date : {{date_facture}}\n\nNet à payer : {{total_ttc}} FCFA\nModalités de paiement : {{modalites}}",
+        footerText: "LES ARCHIVES — Facture commerciale en FCFA",
+        showSignature: true,
+        signatureLeftLabel: "L'Émetteur (Cachet & Signature)",
+        signatureRightLabel: "Pour accord / Le Client",
+        allowCustomClauses: true,
+      },
     },
   });
 
   console.log("Templates de démonstration créés.");
-  console.log("✅ Seed terminé.");
+  console.log("Seed terminé.");
 }
 
 main()

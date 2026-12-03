@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { normalizePhone } from "@/lib/utils";
 
 const schema = z.object({
   firstName: z.string().min(2),
@@ -14,7 +15,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const data = schema.parse(body);
 
-    const phone = data.phone.replace(/\s+/g, "").trim();
+    const phone = normalizePhone(data.phone);
 
     // On cherche éventuellement un utilisateur existant
     const user = await prisma.user.findUnique({ where: { phone } });

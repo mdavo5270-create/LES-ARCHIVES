@@ -4,20 +4,57 @@ import { verifyPassword, createSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 const schema = z.object({
-  identifier: z.string().min(5),
-  password: z.string().min(6),
+  identifier: z.string().min(5).max(30),
+  password: z.string().min(6).max(120),
 });
 
+const MAX_ATTEMPTS = 10;
+const WINDOW_MS = 15 * 60 * 1000;
+
+function getClientIp(req: NextRequest): string {
+  const fwd = req.headers.get("x-forwarded-for");
+  if (fwd) return fwd.split(",")[0].trim();
+  return req.headers.get("x-real-ip") || "unknown";
+}
+
 export async function POST(req: NextRequest) {
+  const ip = getClientIp(req);
+
   try {
     const body = await req.json();
     const data = schema.parse(body);
+    const identifier = data.identifier.trim().toUpperCase();
 
-    const user = await prisma.user.findUnique({
-      where: { identifier: data.identifier.trim().toUpperCase() },
+    const since = new Date(Date.now() - WINDOW_MS);
+    const recentFails = await prisma.auditLog.count({
+      where: {
+        action: "USER_LOGIN_FAILED",
+        ip,
+        createdAt: { gte: since },
+      },
     });
 
+    if (recentFails >= MAX_ATTEMPTS) {
+      return NextResponse.json(
+        {
+          error:
+            "Trop de tentatives échouées. Veuillez patienter 15 minutes avant de réessayer.",
+        },
+        { status: 429 }
+      );
+    }
+
+    const user = await prisma.user.findUnique({ where: { identifier } });
+
     if (!user) {
+      await prisma.auditLog.create({
+        data: {
+          action: "USER_LOGIN_FAILED",
+          entity: "User",
+          ip,
+          details: { identifier, reason: "UNKNOWN_IDENTIFIER" },
+        },
+      });
       return NextResponse.json(
         { error: "Identifiant ou mot de passe incorrect." },
         { status: 401 }
@@ -33,12 +70,26 @@ export async function POST(req: NextRequest) {
 
     const valid = await verifyPassword(data.password, user.passwordHash);
     if (!valid) {
+      await prisma.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "USER_LOGIN_FAILED",
+          entity: "User",
+          entityId: user.id,
+          ip,
+          details: { identifier, reason: "INVALID_PASSWORD" },
+        },
+      });
       return NextResponse.json(
         { error: "Identifiant ou mot de passe incorrect." },
         { status: 401 }
       );
     }
 
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
     await createSession(user.id, user.identifier, user.role);
 
     return NextResponse.json({

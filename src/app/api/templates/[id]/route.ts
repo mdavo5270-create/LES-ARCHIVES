@@ -24,7 +24,10 @@ export async function GET(
   }
 
   const user = await getCurrentUser();
-  let access = { hasAccess: false as boolean, purchase: undefined as any };
+  let access: {
+    hasAccess: boolean;
+    purchase?: { type: string; expiresAt: Date | null };
+  } = { hasAccess: false };
 
   if (user) {
     access = await hasAccessToTemplate(user.id, template.id);

@@ -51,6 +51,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       purchase: result.purchase,
+      templateSlug: result.template.slug,
       newBalance: result.user.credits,
       message:
         data.type === "TEMPORARY"

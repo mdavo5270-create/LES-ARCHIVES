@@ -4,10 +4,10 @@ import { prisma } from "@/lib/prisma";
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const category = searchParams.get("category");
-  const search = searchParams.get("q");
+  const search = searchParams.get("q")?.trim();
   const publishedOnly = searchParams.get("all") !== "true";
 
-  const where: any = {};
+  const where: Record<string, unknown> = {};
   if (publishedOnly) {
     where.isPublished = true;
     where.isVisible = true;
@@ -19,6 +19,8 @@ export async function GET(req: NextRequest) {
     where.OR = [
       { name: { contains: search, mode: "insensitive" } },
       { description: { contains: search, mode: "insensitive" } },
+      { keywords: { contains: search, mode: "insensitive" } },
+      { category: { name: { contains: search, mode: "insensitive" } } },
     ];
   }
 
@@ -31,7 +33,7 @@ export async function GET(req: NextRequest) {
   });
 
   // Ne jamais exposer originalFileKey
-  const safe = templates.map(({ originalFileKey, ...t }) => t);
+  const safe = templates.map(({ originalFileKey: _omit, ...t }) => t);
 
   return NextResponse.json({ templates: safe });
 }

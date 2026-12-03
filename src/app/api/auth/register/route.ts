@@ -7,6 +7,8 @@ import {
   createSession,
 } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { normalizePhone } from "@/lib/utils";
+import { createNotification, notifyAdminsTelegram } from "@/lib/notifications";
 
 const schema = z.object({
   firstName: z.string().min(2).max(50),
@@ -18,7 +20,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const data = schema.parse(body);
-    const phone = data.phone.replace(/\s+/g, "").trim();
+    const phone = normalizePhone(data.phone);
 
     const existing = await prisma.user.findUnique({ where: { phone } });
     if (existing) {
@@ -45,6 +47,17 @@ export async function POST(req: NextRequest) {
     });
 
     await createSession(user.id, user.identifier, user.role);
+
+    await createNotification(user.id, {
+      type: "SYSTEM",
+      title: "Bienvenue sur LES ARCHIVES",
+      message: `Votre compte (${user.identifier}) est prêt. Rechargez votre portefeuille pour accéder aux templates.`,
+      link: "/mon-compte/recharger",
+    });
+
+    await notifyAdminsTelegram(
+      `👤 <b>Nouvelle inscription</b>\nNom : ${user.firstName} ${user.lastName}\nID : <code>${user.identifier}</code>\nTél : ${user.phone}`
+    );
 
     return NextResponse.json({
       success: true,

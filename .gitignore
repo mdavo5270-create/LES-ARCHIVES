@@ -37,3 +37,7 @@ next-env.d.ts
 # prisma
 prisma/*.db
 prisma/*.db-journal
+
+# private uploaded files & generated documents
+/storage/*
+!/storage/.gitkeep

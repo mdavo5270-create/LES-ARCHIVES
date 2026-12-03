@@ -3,13 +3,22 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum UserRole {
   USER
   ADMIN
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  ADMIN
+  FINANCE_MANAGER
+  CONTENT_MANAGER
+  SUPPORT_AGENT
 }
 
 enum PurchaseType {
@@ -41,24 +50,56 @@ enum RechargeStatus {
 enum AssistanceStatus {
   OPEN
   IN_PROGRESS
+  WAITING
   RESOLVED
   CLOSED
 }
 
+enum AssistanceCategory {
+  ACCOUNT_RECOVERY
+  PAYMENT_ISSUE
+  PDF_ISSUE
+  COMPLAINT
+  GENERAL
+}
+
+enum DocumentStatus {
+  GENERATED
+  FLAGGED
+  ARCHIVED
+}
+
+enum NotificationType {
+  RECHARGE
+  PURCHASE
+  EXPIRATION
+  DOCUMENT
+  ASSISTANCE
+  ANNOUNCEMENT
+  SYSTEM
+}
+
 model User {
-  id             String   @id @default(cuid())
-  identifier     String   @unique
-  firstName      String
-  lastName       String
-  phone          String   @unique
-  passwordHash   String
-  role           UserRole @default(USER)
-  isBlocked      Boolean  @default(false)
-  credits        Int      @default(0)
-  totalRecharged Int      @default(0)
-  totalSpent     Int      @default(0)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id               String     @id @default(cuid())
+  identifier       String     @unique
+  firstName        String
+  lastName         String
+  phone            String     @unique
+  passwordHash     String
+  role             UserRole   @default(USER)
+  adminRole        AdminRole?
+  permissions      Json?
+  twoFactorEnabled Boolean    @default(false)
+  twoFactorSecret  String?
+  telegramChatId   String?
+  telegramEnabled  Boolean    @default(true)
+  isBlocked        Boolean    @default(false)
+  credits          Int        @default(0)
+  totalRecharged   Int        @default(0)
+  totalSpent       Int        @default(0)
+  lastLoginAt      DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
 
   recharges          Recharge[]
   transactions       Transaction[]
@@ -67,40 +108,47 @@ model User {
   favorites          Favorite[]
   assistanceRequests AssistanceRequest[]
   auditLogs          AuditLog[]
+  notifications      Notification[]
+  adminLoginLogs     AdminLoginLog[]
 
   @@index([phone])
   @@index([identifier])
+  @@index([role])
 }
 
 model Category {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  slug        String   @unique
+  id          String     @id @default(cuid())
+  name        String     @unique
+  slug        String     @unique
   description String?
-  order       Int      @default(0)
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  imageUrl    String?
+  icon        String?
+  order       Int        @default(0)
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
   templates   Template[]
 }
 
 model Template {
-  id              String   @id @default(cuid())
+  id              String              @id @default(cuid())
   name            String
-  slug            String   @unique
+  slug            String              @unique
   description     String?
   categoryId      String
-  category        Category @relation(fields: [categoryId], references: [id])
+  category        Category            @relation(fields: [categoryId], references: [id])
   imageUrl        String?
   originalFileKey String
   fields          Json
+  layout          Json?
+  keywords        String?
   temporaryPrice  Int
   permanentPrice  Int
-  isPublished     Boolean  @default(false)
-  isVisible       Boolean  @default(true)
-  order           Int      @default(0)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  isPublished     Boolean             @default(false)
+  isVisible       Boolean             @default(true)
+  order           Int                 @default(0)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
   purchases       Purchase[]
   documents       GeneratedDocument[]
   favorites       Favorite[]
@@ -124,22 +172,26 @@ model Purchase {
   @@index([userId])
   @@index([templateId])
   @@index([expiresAt])
-  @@unique([userId, templateId, type])
+  @@index([userId, templateId, type])
 }
 
 model GeneratedDocument {
-  id          String   @id @default(cuid())
+  id          String         @id @default(cuid())
   userId      String
-  user        User     @relation(fields: [userId], references: [id])
+  user        User           @relation(fields: [userId], references: [id])
   templateId  String
-  template    Template @relation(fields: [templateId], references: [id])
+  template    Template       @relation(fields: [templateId], references: [id])
   title       String
   fieldValues Json
+  clauses     Json?
   pdfKey      String
-  createdAt   DateTime @default(now())
+  status      DocumentStatus @default(GENERATED)
+  flagReason  String?
+  createdAt   DateTime       @default(now())
 
   @@index([userId])
   @@index([templateId])
+  @@index([status])
 }
 
 model Recharge {
@@ -190,24 +242,28 @@ model Favorite {
   createdAt  DateTime @default(now())
 
   @@unique([userId, templateId])
+  @@index([templateId])
 }
 
 model AssistanceRequest {
-  id         String           @id @default(cuid())
+  id         String             @id @default(cuid())
   userId     String?
-  user       User?            @relation(fields: [userId], references: [id])
+  user       User?              @relation(fields: [userId], references: [id])
+  category   AssistanceCategory @default(ACCOUNT_RECOVERY)
   firstName  String
   lastName   String
   phone      String
   message    String
-  status     AssistanceStatus @default(OPEN)
+  status     AssistanceStatus   @default(OPEN)
   adminNote  String?
   resolvedAt DateTime?
-  createdAt  DateTime         @default(now())
-  updatedAt  DateTime         @updatedAt
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
 
   @@index([status])
+  @@index([category])
   @@index([phone])
+  @@index([userId])
 }
 
 model CreditPackage {
@@ -239,5 +295,63 @@ model AuditLog {
 
   @@index([userId])
   @@index([action])
+  @@index([createdAt])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id])
+  type      NotificationType @default(SYSTEM)
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
+model AdminLoginLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  identifier String
+  ip         String?
+  userAgent  String?
+  success    Boolean
+  reason     String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([identifier])
+  @@index([ip])
+  @@index([createdAt])
+}
+
+model Announcement {
+  id             String   @id @default(cuid())
+  title          String
+  message        String
+  channel        String   @default("IN_APP")
+  sentById       String?
+  recipientCount Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model TelegramLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  chatId    String
+  message   String
+  status    String
+  error     String?
+  sentById  String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
   @@index([createdAt])
 }
