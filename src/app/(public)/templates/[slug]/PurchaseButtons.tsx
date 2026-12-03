@@ -7,6 +7,9 @@ interface Props {
   templateId: string;
   templateSlug: string;
   temporaryPrice: number;
+  temporaryMaxGenerations?: number | null;
+  pack2Price?: number | null;
+  pack2MaxGenerations?: number | null;
   permanentPrice: number;
   userCredits: number;
   hasActiveTemporary?: boolean;
@@ -16,15 +19,18 @@ export function PurchaseButtons({
   templateId,
   templateSlug,
   temporaryPrice,
+  temporaryMaxGenerations,
+  pack2Price,
+  pack2MaxGenerations,
   permanentPrice,
   userCredits,
   hasActiveTemporary,
 }: Props) {
   const router = useRouter();
-  const [loading, setLoading] = useState<"TEMPORARY" | "PERMANENT" | null>(null);
+  const [loading, setLoading] = useState<"TEMPORARY" | "PACK2" | "PERMANENT" | null>(null);
   const [error, setError] = useState("");
 
-  async function buy(type: "TEMPORARY" | "PERMANENT") {
+  async function buy(type: "TEMPORARY" | "PACK2" | "PERMANENT") {
     setLoading(type);
     setError("");
     try {
@@ -44,6 +50,8 @@ export function PurchaseButtons({
     }
   }
 
+  const hasPack2 = Boolean(pack2Price && pack2MaxGenerations);
+
   return (
     <div className="space-y-3">
       {error && (
@@ -60,7 +68,20 @@ export function PurchaseButtons({
         >
           {loading === "TEMPORARY"
             ? "Traitement..."
+            : temporaryMaxGenerations
+            ? `Pack ${temporaryMaxGenerations} générations — ${temporaryPrice} crédits`
             : `Acheter 24h — ${temporaryPrice} crédits`}
+        </button>
+      )}
+      {!hasActiveTemporary && hasPack2 && (
+        <button
+          onClick={() => buy("PACK2")}
+          disabled={loading !== null || userCredits < (pack2Price || 0)}
+          className="btn-secondary w-full"
+        >
+          {loading === "PACK2"
+            ? "Traitement..."
+            : `Pack ${pack2MaxGenerations} générations — ${pack2Price} crédits`}
         </button>
       )}
       <button
@@ -75,8 +96,8 @@ export function PurchaseButtons({
           : `Acheter définitivement — ${permanentPrice} crédits`}
       </button>
       {(userCredits < temporaryPrice || userCredits < permanentPrice) && (
-        <p className="text-xs text-center">
-          <a href="/mon-compte/recharger" className="underline text-archive-600">
+        <p className="text-xs text-center pt-1">
+          <a href="/mon-compte/recharger" className="btn-back text-xs">
             Recharger mon portefeuille
           </a>
         </p>

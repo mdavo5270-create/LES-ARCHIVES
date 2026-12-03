@@ -48,9 +48,9 @@ export default function AdminRecuperationPage() {
             </p>
             <Link
               href="/vault-9k4m7x2p8q3z/connexion"
-              className="inline-block px-4 py-2 rounded-lg bg-amber-500 text-slate-950 text-sm font-medium"
+              className="inline-block px-5 py-2 rounded-full bg-amber-500 text-slate-950 text-sm font-medium hover:bg-amber-400 transition-colors"
             >
-              Retour à la connexion
+              ← Retour à la connexion
             </Link>
           </div>
         ) : (
@@ -102,8 +102,11 @@ export default function AdminRecuperationPage() {
               {loading ? "Envoi..." : "Enregistrer la demande"}
             </button>
             <p className="text-center text-xs text-slate-400">
-              <Link href="/vault-9k4m7x2p8q3z/connexion" className="underline">
-                Retour à la connexion
+              <Link
+                href="/vault-9k4m7x2p8q3z/connexion"
+                className="inline-flex items-center gap-1 rounded-full border border-slate-700 px-4 py-1.5 hover:bg-slate-800 transition-colors"
+              >
+                ← Retour à la connexion
               </Link>
             </p>
           </form>

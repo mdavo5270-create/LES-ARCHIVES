@@ -13,12 +13,15 @@ interface ClauseItem {
 
 interface Props {
   templateId: string;
+  templateSlug?: string;
   templateName: string;
   fields: TemplateField[];
   layout?: TemplateLayout | null;
   initialValues?: Record<string, string>;
   initialClauses?: ClauseItem[];
   initialTitle?: string;
+  initialRemaining?: number | null;
+  initialMaxGenerations?: number | null;
 }
 
 function parseRows(raw?: string): Record<string, string>[] {
@@ -33,12 +36,15 @@ function parseRows(raw?: string): Record<string, string>[] {
 
 export function EditorForm({
   templateId,
+  templateSlug,
   templateName,
   fields,
   layout,
   initialValues,
   initialClauses,
   initialTitle,
+  initialRemaining,
+  initialMaxGenerations,
 }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(
@@ -61,6 +67,12 @@ export function EditorForm({
   const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [remaining, setRemaining] = useState<number | null>(
+    initialRemaining ?? null
+  );
+  const [maxGenerations] = useState<number | null>(
+    initialMaxGenerations ?? null
+  );
   const [success, setSuccess] = useState<{ documentId: string; title: string } | null>(null);
 
   function update(key: string, value: string) {
@@ -134,6 +146,9 @@ export function EditorForm({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erreur de génération");
+      if (data.quota && typeof data.quota.remaining === "number") {
+        setRemaining(data.quota.remaining);
+      }
       setSuccess({ documentId: data.document.id, title: data.document.title });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Erreur de génération");
@@ -143,12 +158,19 @@ export function EditorForm({
   }
 
   if (success) {
+    const quotaExhausted = remaining !== null && remaining <= 0;
     return (
       <div className="card max-w-xl mx-auto p-8 text-center">
         <div className="text-green-700 text-xl font-serif mb-2">
           Document PDF généré avec succès
         </div>
-        <p className="text-sm text-archive-600 mb-6">{success.title}</p>
+        <p className="text-sm text-archive-600 mb-2">{success.title}</p>
+        <p className="text-xs text-green-700 mb-5">
+          Le PDF officiel est prêt sans aucun filigrane.
+          {remaining !== null && maxGenerations !== null && (
+            <> · Reste : {remaining}/{maxGenerations} génération(s).</>
+          )}
+        </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <a
             href={`/api/documents/${success.documentId}/download`}
@@ -158,9 +180,18 @@ export function EditorForm({
           >
             Télécharger le PDF
           </a>
-          <button onClick={() => setSuccess(null)} className="btn-secondary">
-            Modifier et régénérer
-          </button>
+          {quotaExhausted && templateSlug ? (
+            <button
+              onClick={() => router.push(`/templates/${templateSlug}`)}
+              className="btn-gold"
+            >
+              Renouveler / Passer en définitif
+            </button>
+          ) : (
+            <button onClick={() => setSuccess(null)} className="btn-secondary">
+              Modifier et régénérer
+            </button>
+          )}
           <button
             onClick={() => router.push("/mon-compte/documents")}
             className="btn-secondary"
@@ -450,30 +481,75 @@ export function EditorForm({
             </div>
 
             {isBcpTicket ? (
-              <div className="rounded-xl border border-archive-200 bg-[#e4e1db] p-5 sm:p-7 space-y-4">
-                <div className="flex items-center justify-between gap-2">
+              <div
+                className="rounded-xl border border-archive-200 bg-[#e4e1db] p-5 sm:p-7 space-y-4 select-none print:hidden"
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-medium text-[#14315c]">
-                    Aperçu fidèle au PDF généré (Courier 80 mm)
+                    Aperçu protégé · Les filigranes disparaissent après génération PDF
                   </span>
                   <button
                     type="button"
                     onClick={loadBcpSample}
-                    className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded bg-white/80 hover:bg-white text-[#14315c] border border-[#d4d0c7]"
+                    className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-white/90 hover:bg-white text-[#14315c] border border-[#d4d0c7]"
                   >
                     <RotateCcw className="w-3 h-3" /> Exemple BCP
                   </button>
                 </div>
                 <div
-                  className="mx-auto max-w-[24rem] bg-[#f7f6f2] text-[#161616] px-4 py-6 shadow-[0_18px_40px_rgba(22,22,22,0.14)] overflow-x-auto"
-                  style={{ fontVariantLigatures: "none" }}
+                  className="relative mx-auto max-w-[24rem] bg-[#f7f6f2] text-[#161616] px-4 py-6 shadow-[0_18px_40px_rgba(22,22,22,0.14)] overflow-hidden"
+                  style={{
+                    fontVariantLigatures: "none",
+                    backgroundImage:
+                      "radial-gradient(rgba(20, 49, 92, 0.28) 1.5px, transparent 1.5px), radial-gradient(rgba(20, 49, 92, 0.18) 1.1px, transparent 1.1px)",
+                    backgroundSize: "12px 12px, 6px 6px",
+                    backgroundPosition: "0 0, 3px 3px",
+                  }}
                 >
-                  <pre className="font-mono text-[11px] sm:text-[12px] leading-[1.6] whitespace-pre m-0">
+                  {/* Filigrane dense anti-capture */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none select-none absolute inset-0 z-20 flex flex-col justify-between py-2 overflow-hidden"
+                  >
+                    {Array.from({ length: 8 }).map((_, rowIdx) => (
+                      <div
+                        key={rowIdx}
+                        className="flex justify-around items-center -rotate-12 whitespace-nowrap text-[9px] font-bold tracking-[0.18em] text-[#14315c]/30"
+                      >
+                        <span>••• APERÇU FILIGRANÉ •••</span>
+                        <span>LES ARCHIVES</span>
+                      </div>
+                    ))}
+                  </div>
+                  <pre className="relative z-10 font-mono text-[11px] sm:text-[12px] leading-[1.6] whitespace-pre m-0">
                     {bcpPreviewText}
                   </pre>
                 </div>
               </div>
             ) : (
-            <div className="bg-white border border-archive-200 rounded-xl shadow-md overflow-hidden">
+            <div
+              className="relative bg-white border border-archive-200 rounded-xl shadow-md overflow-hidden select-none print:hidden"
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              <div
+                aria-hidden="true"
+                className="pointer-events-none select-none absolute inset-0 z-20 flex flex-col justify-around overflow-hidden opacity-35"
+                style={{
+                  backgroundImage:
+                    "radial-gradient(rgba(44, 34, 28, 0.22) 1.3px, transparent 1.3px)",
+                  backgroundSize: "14px 14px",
+                }}
+              >
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="-rotate-12 text-center text-xs font-semibold tracking-[0.25em] text-archive-700/40 whitespace-nowrap"
+                  >
+                    ••• APERÇU FILIGRANÉ — GÉNÉREZ LE PDF POUR OBTENIR L&apos;ORIGINAL •••
+                  </div>
+                ))}
+              </div>
               <div className="h-2 bg-archive-800" />
               <div className="h-1 bg-gold-500" />
 

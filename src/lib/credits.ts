@@ -186,10 +186,12 @@ export async function adminAdjustCredits(
 /**
  * Achat d'un template (temporaire ou définitif), atomique côté serveur.
  */
+export type PurchaseTier = "TEMPORARY" | "PACK2" | "PERMANENT";
+
 export async function purchaseTemplate(
   userId: string,
   templateId: string,
-  type: PurchaseType
+  tier: PurchaseTier
 ) {
   const [tempHours, template] = await Promise.all([
     getTemporaryHours(),
@@ -198,8 +200,29 @@ export async function purchaseTemplate(
   if (!template || !template.isPublished || !template.isVisible) {
     throw new Error("Template introuvable ou non disponible");
   }
-  const price =
-    type === "TEMPORARY" ? template.temporaryPrice : template.permanentPrice;
+
+  let price = template.temporaryPrice;
+  const dbPurchaseType: PurchaseType = tier === "PERMANENT" ? "PERMANENT" : "TEMPORARY";
+  let maxGenerations: number | null = null;
+  let expiresAt: Date | null = null;
+
+  if (tier === "PERMANENT") {
+    price = template.permanentPrice;
+  } else if (tier === "PACK2") {
+    if (!template.pack2Price || !template.pack2MaxGenerations) {
+      throw new Error("Ce pack n'est pas disponible pour ce template");
+    }
+    price = template.pack2Price;
+    maxGenerations = template.pack2MaxGenerations;
+  } else {
+    price = template.temporaryPrice;
+    if (template.temporaryMaxGenerations !== null) {
+      maxGenerations = template.temporaryMaxGenerations;
+    } else {
+      expiresAt = new Date(Date.now() + tempHours * 60 * 60 * 1000);
+    }
+  }
+  const isQuotaPack = maxGenerations !== null;
 
   const txResult = await prisma.$transaction(async (tx) => {
     // Sérialise les achats d'un même utilisateur (anti double-clic / requêtes parallèles).
@@ -211,13 +234,20 @@ export async function purchaseTemplate(
     if (activePurchases.some((p) => p.type === "PERMANENT")) {
       throw new Error("Vous possédez déjà cet accès définitif");
     }
-    if (
-      type === "TEMPORARY" &&
-      activePurchases.some(
-        (p) => p.type === "TEMPORARY" && p.expiresAt && p.expiresAt > new Date()
-      )
-    ) {
-      throw new Error("Vous avez déjà un accès temporaire actif pour ce template");
+    const now = new Date();
+    const hasActiveTemporary = activePurchases.some((p) => {
+      if (p.type !== "TEMPORARY") return false;
+      if (p.maxGenerations !== null) {
+        return p.usedGenerations < p.maxGenerations;
+      }
+      return Boolean(p.expiresAt && p.expiresAt > now);
+    });
+    if (tier !== "PERMANENT" && hasActiveTemporary) {
+      throw new Error(
+        isQuotaPack
+          ? "Vous avez déjà un pack de générations actif pour ce template"
+          : "Vous avez déjà un accès temporaire actif pour ce template"
+      );
     }
 
     // Débit conditionnel atomique (jamais de solde négatif ou compte bloqué).
@@ -240,11 +270,6 @@ export async function purchaseTemplate(
     }
     const updated = await tx.user.findUniqueOrThrow({ where: { id: userId } });
 
-    const expiresAt =
-      type === "TEMPORARY"
-        ? new Date(Date.now() + tempHours * 60 * 60 * 1000)
-        : null;
-
     if (activePurchases.some((p) => p.type === "TEMPORARY")) {
       await tx.purchase.updateMany({
         where: {
@@ -261,8 +286,10 @@ export async function purchaseTemplate(
       data: {
         userId,
         templateId,
-        type,
+        type: dbPurchaseType,
         creditsSpent: price,
+        maxGenerations,
+        usedGenerations: 0,
         expiresAt,
         isActive: true,
       },
@@ -274,12 +301,18 @@ export async function purchaseTemplate(
         type: "PURCHASE",
         amount: -price,
         balanceAfter: updated.credits,
-        description: `Achat ${type === "TEMPORARY" ? `temporaire (${tempHours}h)` : "définitif"} — ${template.name}`,
+        description:
+          tier === "PERMANENT"
+            ? `Achat définitif — ${template.name}`
+            : isQuotaPack
+            ? `Pack ${maxGenerations} générations — ${template.name}`
+            : `Achat temporaire (${tempHours}h) — ${template.name}`,
         status: "COMPLETED",
         metadata: {
           templateId,
           purchaseId: purchase.id,
-          purchaseType: type,
+          purchaseType: dbPurchaseType,
+          tier,
         },
       },
     });
@@ -291,9 +324,11 @@ export async function purchaseTemplate(
     type: "PURCHASE",
     title: "Achat de template confirmé",
     message:
-      type === "TEMPORARY"
-        ? `Vous disposez maintenant d'un accès temporaire (${tempHours}h) à « ${txResult.template.name} ». Nouveau solde : ${txResult.user.credits} crédits.`
-        : `« ${txResult.template.name} » a été ajouté définitivement à votre bibliothèque. Nouveau solde : ${txResult.user.credits} crédits.`,
+      tier === "PERMANENT"
+        ? `« ${txResult.template.name} » a été ajouté définitivement à votre bibliothèque. Nouveau solde : ${txResult.user.credits} crédits.`
+        : txResult.purchase.maxGenerations !== null
+        ? `Pack de ${txResult.purchase.maxGenerations} générations activé pour « ${txResult.template.name} ». Nouveau solde : ${txResult.user.credits} crédits.`
+        : `Vous disposez maintenant d'un accès temporaire (${tempHours}h) à « ${txResult.template.name} ». Nouveau solde : ${txResult.user.credits} crédits.`,
     link: `/editeur/${txResult.template.slug}`,
   });
 
@@ -306,23 +341,114 @@ export async function purchaseTemplate(
 export async function hasAccessToTemplate(
   userId: string,
   templateId: string
-): Promise<{ hasAccess: boolean; purchase?: { type: PurchaseType; expiresAt: Date | null } }> {
-  const purchase = await prisma.purchase.findFirst({
+): Promise<{
+  hasAccess: boolean;
+  purchase?: {
+    id: string;
+    type: PurchaseType;
+    expiresAt: Date | null;
+    maxGenerations: number | null;
+    usedGenerations: number;
+  };
+}> {
+  const purchases = await prisma.purchase.findMany({
     where: {
       userId,
       templateId,
       isActive: true,
-      OR: [
-        { type: "PERMANENT" },
-        { type: "TEMPORARY", expiresAt: { gt: new Date() } },
-      ],
     },
     orderBy: { createdAt: "desc" },
   });
 
-  if (!purchase) return { hasAccess: false };
+  const perm = purchases.find((p) => p.type === "PERMANENT");
+  if (perm) {
+    return {
+      hasAccess: true,
+      purchase: {
+        id: perm.id,
+        type: perm.type,
+        expiresAt: null,
+        maxGenerations: null,
+        usedGenerations: perm.usedGenerations,
+      },
+    };
+  }
+
+  const now = new Date();
+  const temp = purchases.find((p) => {
+    if (p.type !== "TEMPORARY") return false;
+    if (p.maxGenerations !== null) return p.usedGenerations < p.maxGenerations;
+    return Boolean(p.expiresAt && p.expiresAt > now);
+  });
+
+  if (!temp) return { hasAccess: false };
   return {
     hasAccess: true,
-    purchase: { type: purchase.type, expiresAt: purchase.expiresAt },
+    purchase: {
+      id: temp.id,
+      type: temp.type,
+      expiresAt: temp.expiresAt,
+      maxGenerations: temp.maxGenerations,
+      usedGenerations: temp.usedGenerations,
+    },
   };
+}
+
+/**
+ * Décompte atomiquement 1 génération si l'utilisateur utilise un pack limité (ex: 15 cr. = 2 reçus BCP).
+ */
+export async function consumeTemplateGenerationQuota(
+  userId: string,
+  templateId: string
+): Promise<{
+  mode: "PERMANENT" | "TEMPORARY" | "QUOTA";
+  used?: number;
+  max?: number;
+  remaining: number | null;
+}> {
+  return prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId);
+
+    const purchases = await tx.purchase.findMany({
+      where: { userId, templateId, isActive: true },
+      orderBy: { createdAt: "desc" },
+    });
+
+    if (purchases.some((p) => p.type === "PERMANENT")) {
+      return { mode: "PERMANENT", remaining: null };
+    }
+
+    const now = new Date();
+    const temp = purchases.find((p) => {
+      if (p.type !== "TEMPORARY") return false;
+      if (p.maxGenerations !== null) return p.usedGenerations < p.maxGenerations;
+      return Boolean(p.expiresAt && p.expiresAt > now);
+    });
+
+    if (!temp) {
+      throw new Error(
+        "Vous n'avez plus d'accès ou de générations disponibles pour ce template."
+      );
+    }
+
+    if (temp.maxGenerations !== null) {
+      const nextUsed = temp.usedGenerations + 1;
+      const stillActive = nextUsed < temp.maxGenerations;
+      await tx.purchase.update({
+        where: { id: temp.id },
+        data: {
+          usedGenerations: nextUsed,
+          isActive: stillActive,
+        },
+      });
+      return {
+        mode: "QUOTA",
+        used: nextUsed,
+        max: temp.maxGenerations,
+        remaining: temp.maxGenerations - nextUsed,
+      };
+    }
+
+    return { mode: "TEMPORARY", remaining: null };
+  }, TX_OPTIONS);
 }

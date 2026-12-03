@@ -24,7 +24,7 @@ export default async function MesFavorisPage() {
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-10">
-      <Link href="/mon-compte" className="text-sm text-archive-500 underline mb-4 inline-block">
+      <Link href="/mon-compte" className="btn-back mb-4">
         ← Mon compte
       </Link>
       <h1 className="text-2xl font-serif mb-6">Mes templates favoris</h1>

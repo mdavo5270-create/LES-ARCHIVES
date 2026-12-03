@@ -29,17 +29,23 @@ export default async function MesTemplatesPage() {
   const activePurchases = purchases.filter(
     (p) =>
       p.isActive &&
-      (p.type === "PERMANENT" || (p.expiresAt && p.expiresAt > now))
+      (p.type === "PERMANENT" ||
+        (p.maxGenerations !== null
+          ? p.usedGenerations < p.maxGenerations
+          : Boolean(p.expiresAt && p.expiresAt > now)))
   );
   const expiredPurchases = purchases.filter(
     (p) =>
       p.type === "TEMPORARY" &&
-      (!p.isActive || !p.expiresAt || p.expiresAt <= now)
+      (!p.isActive ||
+        (p.maxGenerations !== null
+          ? p.usedGenerations >= p.maxGenerations
+          : !p.expiresAt || p.expiresAt <= now))
   );
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-10">
-      <Link href="/mon-compte" className="text-sm text-archive-500 underline mb-4 inline-block">
+      <Link href="/mon-compte" className="btn-back mb-4">
         ← Mon compte
       </Link>
       <h1 className="text-2xl font-serif mb-6">Mes templates</h1>
@@ -63,6 +69,10 @@ export default async function MesTemplatesPage() {
                 <p className="text-sm text-archive-500">
                   {p.type === "PERMANENT" ? (
                     <span className="text-green-700 font-medium">Accès définitif (illimité)</span>
+                  ) : p.maxGenerations !== null ? (
+                    <span className="text-amber-700">
+                      Pack générations — {p.maxGenerations - p.usedGenerations} restante(s) sur {p.maxGenerations}
+                    </span>
                   ) : (
                     <span className="text-amber-700">
                       Accès temporaire — expire le {formatDate(p.expiresAt!)}
@@ -99,7 +109,9 @@ export default async function MesTemplatesPage() {
                 <div>
                   <p className="font-medium text-archive-700">{p.template.name}</p>
                   <p className="text-xs text-archive-500">
-                    Expiré {p.expiresAt ? `le ${formatDate(p.expiresAt)}` : ""}
+                    {p.maxGenerations !== null
+                      ? `Pack épuisé (${p.usedGenerations}/${p.maxGenerations} générations utilisées)`
+                      : `Expiré ${p.expiresAt ? `le ${formatDate(p.expiresAt)}` : ""}`}
                   </p>
                 </div>
                 <Link

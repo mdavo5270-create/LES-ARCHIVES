@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
-import { hasAccessToTemplate } from "@/lib/credits";
+import { consumeTemplateGenerationQuota, hasAccessToTemplate } from "@/lib/credits";
 import { prisma } from "@/lib/prisma";
 import { generateDocumentPdf } from "@/lib/pdf-generator";
 import { savePrivateFile } from "@/lib/storage";
@@ -87,6 +87,8 @@ export async function POST(req: NextRequest) {
       generatedAt: now,
     });
 
+    const quota = await consumeTemplateGenerationQuota(user.id, template.id);
+
     const pdfKey = await savePrivateFile(
       "documents",
       `${template.slug}.pdf`,
@@ -104,10 +106,15 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    const quotaNote =
+      quota.mode === "QUOTA" && quota.max
+        ? ` (${quota.used}/${quota.max} — ${quota.remaining} génération(s) restante(s))`
+        : "";
+
     await createNotification(user.id, {
       type: "DOCUMENT",
       title: "Document PDF généré",
-      message: `Votre document « ${document.title} » est prêt et archivé dans votre bibliothèque.`,
+      message: `Votre document « ${document.title} » est prêt et archivé dans votre bibliothèque${quotaNote}.`,
       link: "/mon-compte/documents",
     });
 
@@ -118,10 +125,14 @@ export async function POST(req: NextRequest) {
         title: document.title,
         createdAt: document.createdAt,
       },
+      quota,
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: "Données invalides" }, { status: 400 });
+    }
+    if (error instanceof Error && error.message.includes("générations")) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
     }
     console.error("[Generate PDF]", error);
     return NextResponse.json({ error: "Erreur de génération" }, { status: 500 });

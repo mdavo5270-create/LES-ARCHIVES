@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 
 const schema = z.object({
   templateId: z.string(),
-  type: z.enum(["TEMPORARY", "PERMANENT"]),
+  type: z.enum(["TEMPORARY", "PACK2", "PERMANENT"]),
 });
 
 export async function GET() {
@@ -33,7 +33,11 @@ export async function GET() {
 
   const now = new Date();
   const valid = purchases.filter(
-    (p) => p.type === "PERMANENT" || (p.expiresAt && p.expiresAt > now)
+    (p) =>
+      p.type === "PERMANENT" ||
+      (p.maxGenerations !== null
+        ? p.usedGenerations < p.maxGenerations
+        : Boolean(p.expiresAt && p.expiresAt > now))
   );
 
   return NextResponse.json({ purchases: valid });
@@ -54,9 +58,11 @@ export async function POST(req: NextRequest) {
       templateSlug: result.template.slug,
       newBalance: result.user.credits,
       message:
-        data.type === "TEMPORARY"
-          ? "Accès temporaire activé pour 24 heures."
-          : "Template ajouté définitivement à votre bibliothèque.",
+        data.type === "PERMANENT"
+          ? "Template ajouté définitivement à votre bibliothèque."
+          : result.purchase.maxGenerations !== null
+          ? `Pack de ${result.purchase.maxGenerations} générations activé.`
+          : "Accès temporaire activé pour 24 heures.",
     });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : "Erreur lors de l'achat";

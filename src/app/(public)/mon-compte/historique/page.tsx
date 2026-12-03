@@ -35,7 +35,7 @@ export default async function HistoriquePage({
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-10">
-      <Link href="/mon-compte" className="text-sm text-archive-500 underline mb-4 inline-block">
+      <Link href="/mon-compte" className="btn-back mb-4">
         ← Mon compte
       </Link>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">

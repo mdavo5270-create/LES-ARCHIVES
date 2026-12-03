@@ -1,3 +1,4 @@
+import { cache } from "react";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
@@ -151,7 +152,7 @@ export async function touchAdminSession(session: AdminSessionPayload) {
   );
 }
 
-export async function getSession(): Promise<SessionPayload | null> {
+export const getSession = cache(async (): Promise<SessionPayload | null> => {
   const cookieStore = await cookies();
   const token = cookieStore.get(USER_COOKIE_NAME)?.value;
   if (!token) return null;
@@ -163,9 +164,9 @@ export async function getSession(): Promise<SessionPayload | null> {
   } catch {
     return null;
   }
-}
+});
 
-export async function getAdminSession(): Promise<AdminSessionPayload | null> {
+export const getAdminSession = cache(async (): Promise<AdminSessionPayload | null> => {
   const cookieStore = await cookies();
   const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
   if (!token) return null;
@@ -186,7 +187,7 @@ export async function getAdminSession(): Promise<AdminSessionPayload | null> {
   } catch {
     return null;
   }
-}
+});
 
 export async function destroySession() {
   const cookieStore = await cookies();
@@ -198,7 +199,7 @@ export async function destroyAdminSession() {
   cookieStore.delete(ADMIN_COOKIE_NAME);
 }
 
-export async function getCurrentUser() {
+export const getCurrentUser = cache(async () => {
   const session = await getSession();
   if (!session) return null;
 
@@ -225,9 +226,9 @@ export async function getCurrentUser() {
   if (!user || user.isBlocked) return null;
   if ((session.tv ?? 0) !== user.tokenVersion) return null; // session révoquée
   return user;
-}
+});
 
-export async function getCurrentAdmin() {
+export const getCurrentAdmin = cache(async () => {
   const session = await getAdminSession();
   if (!session) return null;
 
@@ -256,7 +257,7 @@ export async function getCurrentAdmin() {
     ...user,
     adminRole: user.adminRole ?? ("ADMIN" as AdminRole),
   };
-}
+});
 
 export async function requireAdmin() {
   return getCurrentAdmin();

@@ -1,18 +1,8 @@
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
-
-export const dynamic = "force-dynamic";
+import { getCachedCategories } from "@/lib/catalog-cache";
 
 export default async function CategoriesPage() {
-  const categories = await prisma.category.findMany({
-    where: { isActive: true },
-    include: {
-      _count: {
-        select: { templates: { where: { isPublished: true, isVisible: true } } },
-      },
-    },
-    orderBy: { order: "asc" },
-  });
+  const categories = await getCachedCategories();
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-12">

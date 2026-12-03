@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { requireAdminPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/utils";
@@ -52,6 +53,16 @@ export async function PATCH(
       const categoryId = String(fd.get("categoryId") || "").trim();
       if (categoryId) updateData.categoryId = categoryId;
       updateData.temporaryPrice = parseInt(String(fd.get("temporaryPrice") || "0"), 10);
+      const rawMaxGen = String(fd.get("temporaryMaxGenerations") || "").trim();
+      const parsedMaxGen = rawMaxGen ? parseInt(rawMaxGen, 10) : NaN;
+      updateData.temporaryMaxGenerations =
+        Number.isInteger(parsedMaxGen) && parsedMaxGen > 0 ? parsedMaxGen : null;
+      const rawP2Price = String(fd.get("pack2Price") || "").trim();
+      const rawP2Max = String(fd.get("pack2MaxGenerations") || "").trim();
+      const p2PriceNum = rawP2Price ? parseInt(rawP2Price, 10) : NaN;
+      const p2MaxNum = rawP2Max ? parseInt(rawP2Max, 10) : NaN;
+      updateData.pack2Price = Number.isInteger(p2PriceNum) && p2PriceNum > 0 ? p2PriceNum : null;
+      updateData.pack2MaxGenerations = Number.isInteger(p2MaxNum) && p2MaxNum > 0 ? p2MaxNum : null;
       updateData.permanentPrice = parseInt(String(fd.get("permanentPrice") || "0"), 10);
       updateData.order = parseInt(String(fd.get("order") || "0"), 10) || 0;
       updateData.isPublished = fd.get("isPublished") === "true";
@@ -114,6 +125,24 @@ export async function PATCH(
       if (body.keywords !== undefined) updateData.keywords = body.keywords;
       if (typeof body.categoryId === "string") updateData.categoryId = body.categoryId;
       if (typeof body.temporaryPrice === "number") updateData.temporaryPrice = body.temporaryPrice;
+      if (body.temporaryMaxGenerations !== undefined) {
+        updateData.temporaryMaxGenerations =
+          typeof body.temporaryMaxGenerations === "number" && body.temporaryMaxGenerations > 0
+            ? Math.floor(body.temporaryMaxGenerations)
+            : null;
+      }
+      if (body.pack2Price !== undefined) {
+        updateData.pack2Price =
+          typeof body.pack2Price === "number" && body.pack2Price > 0
+            ? Math.floor(body.pack2Price)
+            : null;
+      }
+      if (body.pack2MaxGenerations !== undefined) {
+        updateData.pack2MaxGenerations =
+          typeof body.pack2MaxGenerations === "number" && body.pack2MaxGenerations > 0
+            ? Math.floor(body.pack2MaxGenerations)
+            : null;
+      }
       if (typeof body.permanentPrice === "number") updateData.permanentPrice = body.permanentPrice;
       if (typeof body.order === "number") updateData.order = body.order;
       if (typeof body.isPublished === "boolean") updateData.isPublished = body.isPublished;
@@ -127,6 +156,8 @@ export async function PATCH(
       where: { id },
       data: updateData,
     });
+
+    revalidateTag("catalog");
 
     await prisma.auditLog.create({
       data: {
@@ -165,6 +196,7 @@ export async function DELETE(
       where: { id },
       data: { isPublished: false, isVisible: false },
     });
+    revalidateTag("catalog");
     await prisma.auditLog.create({
       data: {
         userId: admin.id,
@@ -183,6 +215,7 @@ export async function DELETE(
 
   await prisma.favorite.deleteMany({ where: { templateId: id } });
   await prisma.template.delete({ where: { id } });
+  revalidateTag("catalog");
   await prisma.auditLog.create({
     data: {
       userId: admin.id,

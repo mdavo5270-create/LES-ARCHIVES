@@ -13,17 +13,25 @@ export default async function TemplateDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const template = await prisma.template.findFirst({
-    where: { slug, isPublished: true, isVisible: true },
-    include: { category: true },
-  });
+  const [template, user] = await Promise.all([
+    prisma.template.findFirst({
+      where: { slug, isPublished: true, isVisible: true },
+      include: { category: true },
+    }),
+    getCurrentUser(),
+  ]);
 
   if (!template) notFound();
 
-  const user = await getCurrentUser();
   let access: {
     hasAccess: boolean;
-    purchase?: { type: "TEMPORARY" | "PERMANENT"; expiresAt: Date | null };
+    purchase?: {
+      id: string;
+      type: "TEMPORARY" | "PERMANENT";
+      expiresAt: Date | null;
+      maxGenerations: number | null;
+      usedGenerations: number;
+    };
   } = { hasAccess: false };
   let isFavorite = false;
 
@@ -42,7 +50,7 @@ export default async function TemplateDetailPage({
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-10">
-      <Link href="/templates" className="text-sm text-archive-500 underline mb-4 inline-block">
+      <Link href="/templates" className="btn-back mb-4">
         ← Retour au catalogue
       </Link>
 
@@ -98,19 +106,41 @@ export default async function TemplateDetailPage({
           <div className="card p-5 mb-6 space-y-3">
             <div className="flex justify-between items-center">
               <div>
-                <p className="font-medium">Accès temporaire (24 heures)</p>
+                <p className="font-medium">
+                  {template.temporaryMaxGenerations
+                    ? `Pack ${template.temporaryMaxGenerations} générations`
+                    : "Accès temporaire (24 heures)"}
+                </p>
                 <p className="text-sm text-archive-500">
-                  Personnalisation + génération PDF illimitée pendant 24h
+                  {template.temporaryMaxGenerations
+                    ? `Générez jusqu'à ${template.temporaryMaxGenerations} PDF officiels sans filigrane`
+                    : "Personnalisation + génération PDF illimitée pendant 24h"}
                 </p>
               </div>
               <p className="text-xl font-semibold">{template.temporaryPrice} cr.</p>
             </div>
+            {template.pack2Price && template.pack2MaxGenerations && (
+              <>
+                <hr className="border-archive-100" />
+                <div className="flex justify-between items-center">
+                  <div>
+                    <p className="font-medium">
+                      Pack {template.pack2MaxGenerations} générations
+                    </p>
+                    <p className="text-sm text-archive-500">
+                      Générez jusqu&apos;à {template.pack2MaxGenerations} PDF officiels sans filigrane
+                    </p>
+                  </div>
+                  <p className="text-xl font-semibold">{template.pack2Price} cr.</p>
+                </div>
+              </>
+            )}
             <hr className="border-archive-100" />
             <div className="flex justify-between items-center">
               <div>
                 <p className="font-medium">Achat définitif</p>
                 <p className="text-sm text-archive-500">
-                  Accès illimité dans votre bibliothèque personnelle
+                  Accès illimité à vie dans votre bibliothèque personnelle
                 </p>
               </div>
               <p className="text-xl font-semibold text-archive-900">
@@ -124,6 +154,11 @@ export default async function TemplateDetailPage({
               <div className="bg-green-50 text-green-800 text-sm p-3 rounded-lg">
                 {access.purchase?.type === "PERMANENT"
                   ? "Vous possédez un accès définitif à ce template."
+                  : access.purchase?.maxGenerations !== null &&
+                    access.purchase?.maxGenerations !== undefined
+                  ? `Pack actif : ${
+                      access.purchase.maxGenerations - access.purchase.usedGenerations
+                    } génération(s) restante(s) sur ${access.purchase.maxGenerations}.`
                   : `Accès temporaire actif jusqu'au ${new Date(
                       access.purchase!.expiresAt!
                     ).toLocaleString("fr-FR")}.`}
@@ -139,6 +174,9 @@ export default async function TemplateDetailPage({
                   templateId={template.id}
                   templateSlug={template.slug}
                   temporaryPrice={template.temporaryPrice}
+                  temporaryMaxGenerations={template.temporaryMaxGenerations}
+                  pack2Price={template.pack2Price}
+                  pack2MaxGenerations={template.pack2MaxGenerations}
                   permanentPrice={template.permanentPrice}
                   userCredits={user!.credits}
                   hasActiveTemporary={true}
@@ -150,6 +188,9 @@ export default async function TemplateDetailPage({
               templateId={template.id}
               templateSlug={template.slug}
               temporaryPrice={template.temporaryPrice}
+              temporaryMaxGenerations={template.temporaryMaxGenerations}
+              pack2Price={template.pack2Price}
+              pack2MaxGenerations={template.pack2MaxGenerations}
               permanentPrice={template.permanentPrice}
               userCredits={user.credits}
             />

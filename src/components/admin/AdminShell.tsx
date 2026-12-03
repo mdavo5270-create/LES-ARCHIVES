@@ -301,7 +301,7 @@ export function AdminShell({
             <button
               type="button"
               onClick={() => logout(false)}
-              className="text-slate-600 hover:text-red-600 font-medium hidden sm:inline"
+              className="rounded-full border border-slate-300 px-3.5 py-1 text-slate-600 hover:bg-red-50 hover:text-red-600 hover:border-red-200 font-medium hidden sm:inline transition-colors"
             >
               Déconnexion
             </button>

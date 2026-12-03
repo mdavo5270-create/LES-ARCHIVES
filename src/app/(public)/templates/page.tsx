@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { getCachedCategories } from "@/lib/catalog-cache";
 import { FavoriteButton } from "@/components/FavoriteButton";
 
 export const dynamic = "force-dynamic";
@@ -33,10 +34,7 @@ export default async function TemplatesPage({
       include: { category: true },
       orderBy: [{ order: "asc" }, { name: "asc" }],
     }),
-    prisma.category.findMany({
-      where: { isActive: true },
-      orderBy: { order: "asc" },
-    }),
+    getCachedCategories(),
     getCurrentUser(),
   ]);
 
@@ -146,12 +144,20 @@ export default async function TemplatesPage({
                 </div>
               </Link>
               <div className="px-4 pb-4 pt-2 border-t border-archive-100 flex items-center justify-between gap-2">
-                <div className="flex gap-3 text-xs">
+                <div className="flex flex-wrap gap-3 text-xs">
                   <span className="text-archive-600">
-                    24h : <strong>{t.temporaryPrice}</strong> cr.
+                    {t.temporaryMaxGenerations
+                      ? `${t.temporaryMaxGenerations} gén. : `
+                      : "24h : "}
+                    <strong>{t.temporaryPrice}</strong> cr.
                   </span>
+                  {t.pack2Price && t.pack2MaxGenerations && (
+                    <span className="text-archive-600">
+                      {t.pack2MaxGenerations} gén. : <strong>{t.pack2Price}</strong> cr.
+                    </span>
+                  )}
                   <span className="text-archive-900">
-                    Définitif : <strong>{t.permanentPrice}</strong> cr.
+                    Déf. : <strong>{t.permanentPrice}</strong> cr.
                   </span>
                 </div>
                 {user && (

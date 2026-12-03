@@ -20,6 +20,9 @@ interface InitialTemplate {
   imageUrl: string | null;
   originalFileKey: string;
   temporaryPrice: number;
+  temporaryMaxGenerations?: number | null;
+  pack2Price?: number | null;
+  pack2MaxGenerations?: number | null;
   permanentPrice: number;
   isPublished: boolean;
   isVisible: boolean;
@@ -56,6 +59,15 @@ export function TemplateForm({ categories, initial }: Props) {
   );
   const [temporaryPrice, setTemporaryPrice] = useState(
     String(initial?.temporaryPrice ?? 5)
+  );
+  const [temporaryMaxGenerations, setTemporaryMaxGenerations] = useState(
+    initial?.temporaryMaxGenerations ? String(initial.temporaryMaxGenerations) : ""
+  );
+  const [pack2Price, setPack2Price] = useState(
+    initial?.pack2Price ? String(initial.pack2Price) : ""
+  );
+  const [pack2MaxGenerations, setPack2MaxGenerations] = useState(
+    initial?.pack2MaxGenerations ? String(initial.pack2MaxGenerations) : ""
   );
   const [permanentPrice, setPermanentPrice] = useState(
     String(initial?.permanentPrice ?? 30)
@@ -139,6 +151,9 @@ export function TemplateForm({ categories, initial }: Props) {
       fd.append("keywords", keywords);
       fd.append("categoryId", categoryId);
       fd.append("temporaryPrice", temporaryPrice);
+      fd.append("temporaryMaxGenerations", temporaryMaxGenerations);
+      fd.append("pack2Price", pack2Price);
+      fd.append("pack2MaxGenerations", pack2MaxGenerations);
       fd.append("permanentPrice", permanentPrice);
       fd.append("order", order);
       fd.append("isPublished", String(isPublished));
@@ -255,7 +270,7 @@ export function TemplateForm({ categories, initial }: Props) {
 
         <div className="grid sm:grid-cols-3 gap-4">
           <div>
-            <label className="label">Prix temporaire 24h (crédits) *</label>
+            <label className="label">Prix Pack 1 / 24h (crédits) *</label>
             <input
               type="number"
               min={0}
@@ -263,6 +278,17 @@ export function TemplateForm({ categories, initial }: Props) {
               className="input"
               value={temporaryPrice}
               onChange={(e) => setTemporaryPrice(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="label">Quota Pack 1 (vide = 24h illimité)</label>
+            <input
+              type="number"
+              min={1}
+              placeholder="Ex: 2 générations"
+              className="input"
+              value={temporaryMaxGenerations}
+              onChange={(e) => setTemporaryMaxGenerations(e.target.value)}
             />
           </div>
           <div>
@@ -274,6 +300,31 @@ export function TemplateForm({ categories, initial }: Props) {
               className="input"
               value={permanentPrice}
               onChange={(e) => setPermanentPrice(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="grid sm:grid-cols-3 gap-4">
+          <div>
+            <label className="label">Prix Pack 2 (optionnel, crédits)</label>
+            <input
+              type="number"
+              min={1}
+              placeholder="Ex: 75"
+              className="input"
+              value={pack2Price}
+              onChange={(e) => setPack2Price(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="label">Quota Pack 2 (générations)</label>
+            <input
+              type="number"
+              min={1}
+              placeholder="Ex: 10"
+              className="input"
+              value={pack2MaxGenerations}
+              onChange={(e) => setPack2MaxGenerations(e.target.value)}
             />
           </div>
           <div>

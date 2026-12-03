@@ -1,16 +1,21 @@
 import Link from "next/link";
 import { Bell } from "lucide-react";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { LogoutButton } from "./LogoutButton";
 
 export async function Header() {
-  const user = await getCurrentUser();
-  const unreadCount = user
-    ? await prisma.notification.count({
-      where: { userId: user.id, isRead: false },
-    })
-    : 0;
+  const session = await getSession();
+  const [user, unreadCount] = session
+    ? await Promise.all([
+        getCurrentUser(),
+        prisma.notification
+          .count({
+            where: { userId: session.userId, isRead: false },
+          })
+          .catch(() => 0),
+      ])
+    : [null, 0];
 
   return (
     <header className="bg-archive-950 text-white sticky top-0 z-50 border-b border-archive-800">
@@ -68,7 +73,7 @@ export async function Header() {
                 >
                   Connexion
                 </Link>
-                <Link href="/inscription" className="btn-gold text-sm py-1.5 px-3">
+                <Link href="/inscription" className="btn-gold text-sm py-1.5 px-4">
                   Créer mon compte
                 </Link>
               </>

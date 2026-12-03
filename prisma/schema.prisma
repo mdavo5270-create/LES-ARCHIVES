@@ -143,9 +143,12 @@ model Template {
   originalFileKey String
   fields          Json
   layout          Json?
-  keywords        String?
-  temporaryPrice  Int
-  permanentPrice  Int
+  keywords                String?
+  temporaryPrice          Int
+  temporaryMaxGenerations Int?
+  pack2Price              Int?
+  pack2MaxGenerations     Int?
+  permanentPrice          Int
   isPublished     Boolean             @default(false)
   isVisible       Boolean             @default(true)
   order           Int                 @default(0)
@@ -166,8 +169,10 @@ model Purchase {
   templateId   String
   template     Template     @relation(fields: [templateId], references: [id])
   type         PurchaseType
-  creditsSpent Int
-  expiresAt    DateTime?
+  creditsSpent    Int
+  maxGenerations  Int?
+  usedGenerations Int          @default(0)
+  expiresAt       DateTime?
   isActive     Boolean      @default(true)
   createdAt    DateTime     @default(now())
 

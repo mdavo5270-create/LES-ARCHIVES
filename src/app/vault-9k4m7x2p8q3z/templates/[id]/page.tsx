@@ -26,7 +26,7 @@ export default async function AdminEditTemplatePage({
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-10">
-      <Link href="/vault-9k4m7x2p8q3z/templates" className="text-sm text-archive-500 underline">
+      <Link href="/vault-9k4m7x2p8q3z/templates" className="btn-back">
         ← Retour aux templates
       </Link>
       <h1 className="text-2xl font-serif mt-2 mb-6">Modifier : {template.name}</h1>
@@ -42,6 +42,9 @@ export default async function AdminEditTemplatePage({
           imageUrl: template.imageUrl,
           originalFileKey: template.originalFileKey,
           temporaryPrice: template.temporaryPrice,
+          temporaryMaxGenerations: template.temporaryMaxGenerations,
+          pack2Price: template.pack2Price,
+          pack2MaxGenerations: template.pack2MaxGenerations,
           permanentPrice: template.permanentPrice,
           isPublished: template.isPublished,
           isVisible: template.isVisible,

@@ -19,20 +19,32 @@ export default async function MesDocumentsPage() {
       where: {
         userId: user.id,
         isActive: true,
-        OR: [
-          { type: "PERMANENT" },
-          { type: "TEMPORARY", expiresAt: { gt: now } },
-        ],
       },
-      select: { templateId: true },
+      select: {
+        templateId: true,
+        type: true,
+        expiresAt: true,
+        maxGenerations: true,
+        usedGenerations: true,
+      },
     }),
   ]);
 
-  const accessibleIds = new Set(activePurchases.map((p) => p.templateId));
+  const accessibleIds = new Set(
+    activePurchases
+      .filter(
+        (p) =>
+          p.type === "PERMANENT" ||
+          (p.maxGenerations !== null
+            ? p.usedGenerations < p.maxGenerations
+            : Boolean(p.expiresAt && p.expiresAt > now))
+      )
+      .map((p) => p.templateId)
+  );
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-10">
-      <Link href="/mon-compte" className="text-sm text-archive-500 underline mb-4 inline-block">
+      <Link href="/mon-compte" className="btn-back mb-4">
         ← Mon compte
       </Link>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-6">

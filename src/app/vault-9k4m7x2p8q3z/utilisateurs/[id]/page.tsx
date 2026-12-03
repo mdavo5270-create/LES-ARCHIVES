@@ -39,7 +39,7 @@ export default async function AdminUserDetailPage({
   return (
     <div className="max-w-5xl mx-auto px-4 py-10 space-y-8">
       <div>
-        <Link href="/vault-9k4m7x2p8q3z/utilisateurs" className="text-sm text-archive-500 underline">
+        <Link href="/vault-9k4m7x2p8q3z/utilisateurs" className="btn-back">
           ← Retour aux utilisateurs
         </Link>
         <div className="flex flex-wrap items-center justify-between gap-4 mt-2">

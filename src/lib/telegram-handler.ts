@@ -20,7 +20,7 @@ import {
 import { escapeHtml } from "./html";
 import { rateLimit } from "./rate-limit";
 import { PROOF_EXT, sniffProofType } from "./upload-check";
-import { hasAccessToTemplate, purchaseTemplate } from "./credits";
+import { consumeTemplateGenerationQuota, hasAccessToTemplate, purchaseTemplate } from "./credits";
 import { generateDocumentPdf, type DocumentClause } from "./pdf-generator";
 import { readPrivateFile, savePrivateFile, savePrivateFileAtKey } from "./storage";
 import {
@@ -379,10 +379,20 @@ async function showTemplateDetail(
     if (!access.hasAccess) {
       buttons.push([
         {
-          text: `⏱️ Acheter 24h — ${template.temporaryPrice} cr.`,
+          text: template.temporaryMaxGenerations
+            ? `🎫 Pack ${template.temporaryMaxGenerations} générations — ${template.temporaryPrice} cr.`
+            : `⏱️ Acheter 24h — ${template.temporaryPrice} cr.`,
           callback_data: `buy_t:${template.id}`,
         },
       ]);
+      if (template.pack2Price && template.pack2MaxGenerations) {
+        buttons.push([
+          {
+            text: `🎟️ Pack ${template.pack2MaxGenerations} générations — ${template.pack2Price} cr.`,
+            callback_data: `buy_p2:${template.id}`,
+          },
+        ]);
+      }
     }
     buttons.push([
       {
@@ -412,32 +422,50 @@ async function showTemplateDetail(
   const accessText = access.hasAccess
     ? access.purchase?.type === "PERMANENT"
       ? "\n✅ <b>Vous possédez un accès définitif.</b>"
+      : access.purchase?.maxGenerations !== null && access.purchase?.maxGenerations !== undefined
+      ? `\n✅ <b>Pack actif :</b> ${
+          access.purchase.maxGenerations - access.purchase.usedGenerations
+        }/${access.purchase.maxGenerations} génération(s) restante(s)`
       : `\n✅ <b>Accès temporaire actif</b> jusqu'au ${new Date(
           access.purchase!.expiresAt!
         ).toLocaleString("fr-FR")}`
     : "";
+
+  const tempOfferLine = template.temporaryMaxGenerations
+    ? `• Pack ${template.temporaryMaxGenerations} générations : <b>${template.temporaryPrice} crédits</b>`
+    : `• Accès 24h : <b>${template.temporaryPrice} crédits</b>`;
+  const pack2OfferLine =
+    template.pack2Price && template.pack2MaxGenerations
+      ? `\n• Pack ${template.pack2MaxGenerations} générations : <b>${template.pack2Price} crédits</b>`
+      : "";
 
   await sendTelegramMessage({
     chatId,
     userId,
     message: `<b>${template.name}</b> (${template.category.name})\n\n${
       template.description || ""
-    }\n\n• Accès 24h : <b>${template.temporaryPrice} crédits</b>\n• Achat définitif : <b>${template.permanentPrice} crédits</b>${accessText}`,
+    }\n\n${tempOfferLine}${pack2OfferLine}\n• Achat définitif : <b>${template.permanentPrice} crédits</b>${accessText}`,
     replyMarkup: { inline_keyboard: buttons },
   });
 }
 
 async function showMyTemplates(chatId: string, userId: string) {
   const now = new Date();
-  const purchases = await prisma.purchase.findMany({
+  const rawPurchases = await prisma.purchase.findMany({
     where: {
       userId,
       isActive: true,
-      OR: [{ type: "PERMANENT" }, { type: "TEMPORARY", expiresAt: { gt: now } }],
     },
     include: { template: { select: { id: true, name: true, isPublished: true } } },
     orderBy: { createdAt: "desc" },
   });
+  const purchases = rawPurchases.filter(
+    (p) =>
+      p.type === "PERMANENT" ||
+      (p.maxGenerations !== null
+        ? p.usedGenerations < p.maxGenerations
+        : Boolean(p.expiresAt && p.expiresAt > now))
+  );
 
   if (purchases.length === 0) {
     await sendTelegramMessage({
@@ -456,12 +484,20 @@ async function showMyTemplates(chatId: string, userId: string) {
 
   const rows = purchases
     .filter((p) => p.template.isPublished)
-    .map((p) => [
-      {
-        text: `✏️ ${p.template.name} (${p.type === "PERMANENT" ? "Définitif" : "24h"})`,
-        callback_data: `fill:${p.template.id}`,
-      },
-    ]);
+    .map((p) => {
+      const label =
+        p.type === "PERMANENT"
+          ? "Définitif"
+          : p.maxGenerations !== null
+          ? `${p.maxGenerations - p.usedGenerations}/${p.maxGenerations} rest.`
+          : "24h";
+      return [
+        {
+          text: `✏️ ${p.template.name} (${label})`,
+          callback_data: `fill:${p.template.id}`,
+        },
+      ];
+    });
   rows.push([{ text: "⬅️ Menu principal", callback_data: "menu:home" }]);
 
   await sendTelegramMessage({
@@ -543,6 +579,18 @@ async function finalizeAndSendPdf(
     generatedAt: now,
   });
 
+  let quotaMsg = "";
+  try {
+    const quota = await consumeTemplateGenerationQuota(userId, template.id);
+    if (quota.mode === "QUOTA" && quota.max) {
+      quotaMsg = ` (${quota.used}/${quota.max} — ${quota.remaining} restante(s))`;
+    }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Accès expiré";
+    await sendTelegramMessage({ chatId, userId, message: `❌ ${msg}`, replyMarkup: mainMenuMarkup() });
+    return;
+  }
+
   const buffer = Buffer.from(pdfBytes);
   const pdfKey = await savePrivateFile("documents", `${template.slug}.pdf`, buffer);
 
@@ -560,7 +608,7 @@ async function finalizeAndSendPdf(
   await createNotification(userId, {
     type: "DOCUMENT",
     title: "Document PDF généré",
-    message: `Votre document « ${title} » est prêt dans votre bibliothèque.`,
+    message: `Votre document « ${title} » est prêt dans votre bibliothèque${quotaMsg}.`,
     link: "/mon-compte/documents",
   });
 
@@ -569,7 +617,7 @@ async function finalizeAndSendPdf(
     userId,
     filename: `${template.slug}.pdf`,
     buffer,
-    caption: `✅ ${title} — Généré sur LES ARCHIVES`,
+    caption: `✅ ${title}${quotaMsg} — Généré sur LES ARCHIVES`,
   });
 
   await sendTelegramMessage({
@@ -944,15 +992,15 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       });
       return;
     }
-    if (data.startsWith("buy_t:") || data.startsWith("buy_p:")) {
-      const isTemp = data.startsWith("buy_t:");
-      const templateId = data.slice(6);
+    if (data.startsWith("buy_t:") || data.startsWith("buy_p2:") || data.startsWith("buy_p:")) {
+      const tier = data.startsWith("buy_p2:")
+        ? "PACK2"
+        : data.startsWith("buy_t:")
+        ? "TEMPORARY"
+        : "PERMANENT";
+      const templateId = data.slice(data.indexOf(":") + 1);
       try {
-        const res = await purchaseTemplate(
-          user.id,
-          templateId,
-          isTemp ? "TEMPORARY" : "PERMANENT"
-        );
+        const res = await purchaseTemplate(user.id, templateId, tier);
         await sendTelegramMessage({
           chatId,
           userId: user.id,

@@ -1,23 +1,9 @@
 import Link from "next/link";
 import { Search } from "lucide-react";
-import { prisma } from "@/lib/prisma";
-
-export const dynamic = "force-dynamic";
+import { getCachedHomeData } from "@/lib/catalog-cache";
 
 export default async function HomePage() {
-  const [featuredTemplates, categories] = await Promise.all([
-    prisma.template.findMany({
-      where: { isPublished: true, isVisible: true },
-      include: { category: { select: { name: true } } },
-      orderBy: [{ order: "asc" }, { createdAt: "desc" }],
-      take: 6,
-    }).catch(() => []),
-    prisma.category.findMany({
-      where: { isActive: true },
-      orderBy: { order: "asc" },
-      take: 6,
-    }).catch(() => []),
-  ]);
+  const { featuredTemplates, categories } = await getCachedHomeData();
 
   return (
     <div>
@@ -125,8 +111,18 @@ export default async function HomePage() {
                     {t.description}
                   </p>
                 )}
-                <div className="flex gap-4 text-xs text-archive-700">
-                  <span>24h : <strong>{t.temporaryPrice} cr.</strong></span>
+                <div className="flex flex-wrap gap-3 text-xs text-archive-700">
+                  <span>
+                    {t.temporaryMaxGenerations
+                      ? `${t.temporaryMaxGenerations} gén. : `
+                      : "24h : "}
+                    <strong>{t.temporaryPrice} cr.</strong>
+                  </span>
+                  {t.pack2Price && t.pack2MaxGenerations && (
+                    <span>
+                      {t.pack2MaxGenerations} gén. : <strong>{t.pack2Price} cr.</strong>
+                    </span>
+                  )}
                   <span>Définitif : <strong>{t.permanentPrice} cr.</strong></span>
                 </div>
               </Link>
@@ -144,7 +140,7 @@ export default async function HomePage() {
               <Link
                 key={c.id}
                 href={`/templates?category=${c.slug}`}
-                className="px-4 py-2 rounded-lg bg-white border border-archive-200 text-sm hover:border-gold-500 transition"
+                className="px-4 py-2 rounded-full bg-white border border-archive-200 text-sm hover:border-gold-500 transition"
               >
                 {c.name}
               </Link>

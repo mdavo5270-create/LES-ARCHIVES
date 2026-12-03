@@ -11,22 +11,13 @@ export default async function MonComptePage() {
   const user = await getCurrentUser();
   if (!user) redirect("/connexion");
 
-  await ensureExpiringAccessNotifications(user.id);
-
   const [purchases, recentTx, documents, recharges, favoritesCount, unreadNotifCount, tgConfig] =
     await Promise.all([
       prisma.purchase.findMany({
-        where: {
-          userId: user.id,
-          isActive: true,
-          OR: [
-            { type: "PERMANENT" },
-            { type: "TEMPORARY", expiresAt: { gt: new Date() } },
-          ],
-        },
+        where: { userId: user.id, isActive: true },
         include: { template: { select: { name: true, slug: true } } },
         orderBy: { createdAt: "desc" },
-        take: 5,
+        take: 8,
       }),
       prisma.transaction.findMany({
         where: { userId: user.id },
@@ -48,6 +39,19 @@ export default async function MonComptePage() {
       prisma.notification.count({ where: { userId: user.id, isRead: false } }),
       getTelegramConfig(),
     ]);
+
+  void ensureExpiringAccessNotifications(user.id).catch(() => null);
+
+  const now = new Date();
+  const activePurchases = purchases
+    .filter(
+      (p) =>
+        p.type === "PERMANENT" ||
+        (p.maxGenerations !== null
+          ? p.usedGenerations < p.maxGenerations
+          : Boolean(p.expiresAt && p.expiresAt > now))
+    )
+    .slice(0, 5);
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-10">
@@ -74,37 +78,37 @@ export default async function MonComptePage() {
       <div className="flex flex-wrap gap-2 mb-8">
         <Link
           href="/mon-compte/templates"
-          className="px-3 py-1.5 rounded-lg bg-white border border-archive-200 text-sm hover:bg-archive-50"
+          className="px-4 py-1.5 rounded-full bg-white border border-archive-200 text-sm hover:bg-archive-50 transition-colors"
         >
           Mes templates
         </Link>
         <Link
           href="/mon-compte/documents"
-          className="px-3 py-1.5 rounded-lg bg-white border border-archive-200 text-sm hover:bg-archive-50"
+          className="px-4 py-1.5 rounded-full bg-white border border-archive-200 text-sm hover:bg-archive-50 transition-colors"
         >
           Mes documents
         </Link>
         <Link
           href="/mon-compte/favoris"
-          className="px-3 py-1.5 rounded-lg bg-white border border-archive-200 text-sm hover:bg-archive-50"
+          className="px-4 py-1.5 rounded-full bg-white border border-archive-200 text-sm hover:bg-archive-50 transition-colors"
         >
           Favoris ({favoritesCount})
         </Link>
         <Link
           href="/mon-compte/historique"
-          className="px-3 py-1.5 rounded-lg bg-white border border-archive-200 text-sm hover:bg-archive-50"
+          className="px-4 py-1.5 rounded-full bg-white border border-archive-200 text-sm hover:bg-archive-50 transition-colors"
         >
           Historique complet
         </Link>
         <Link
           href="/mon-compte/notifications"
-          className="px-3 py-1.5 rounded-lg bg-white border border-archive-200 text-sm hover:bg-archive-50"
+          className="px-4 py-1.5 rounded-full bg-white border border-archive-200 text-sm hover:bg-archive-50 transition-colors"
         >
           Notifications {unreadNotifCount > 0 ? `(${unreadNotifCount})` : ""}
         </Link>
         <Link
           href="/mon-compte/support"
-          className="px-3 py-1.5 rounded-lg bg-white border border-archive-200 text-sm hover:bg-archive-50"
+          className="px-4 py-1.5 rounded-full bg-white border border-archive-200 text-sm hover:bg-archive-50 transition-colors"
         >
           Support client
         </Link>
@@ -146,7 +150,7 @@ export default async function MonComptePage() {
               Voir tout
             </Link>
           </div>
-          {purchases.length === 0 ? (
+          {activePurchases.length === 0 ? (
             <p className="text-sm text-archive-500">
               Aucun template actif.{" "}
               <Link href="/templates" className="underline">
@@ -155,14 +159,16 @@ export default async function MonComptePage() {
             </p>
           ) : (
             <ul className="space-y-3">
-              {purchases.map((p) => (
+              {activePurchases.map((p) => (
                 <li key={p.id} className="flex justify-between items-center text-sm gap-2">
                   <Link href={`/editeur/${p.template.slug}`} className="font-medium hover:underline">
                     {p.template.name}
                   </Link>
-                  <span className="text-xs px-2 py-0.5 rounded bg-archive-100 text-archive-700 shrink-0">
+                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-archive-100 text-archive-700 shrink-0">
                     {p.type === "PERMANENT"
                       ? "Définitif"
+                      : p.maxGenerations !== null
+                      ? `${p.maxGenerations - p.usedGenerations}/${p.maxGenerations} gén.`
                       : `Expire ${formatDate(p.expiresAt!)}`}
                   </span>
                 </li>

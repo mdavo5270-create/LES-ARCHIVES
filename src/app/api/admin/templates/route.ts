@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { requireAdminPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/utils";
@@ -33,6 +34,9 @@ export async function POST(req: NextRequest) {
     let keywords: string | null = null;
     let categoryId = "";
     let temporaryPrice = 0;
+    let temporaryMaxGenerations: number | null = null;
+    let pack2Price: number | null = null;
+    let pack2MaxGenerations: number | null = null;
     let permanentPrice = 0;
     let order = 0;
     let isPublished = false;
@@ -50,6 +54,15 @@ export async function POST(req: NextRequest) {
       keywords = String(fd.get("keywords") || "").trim() || null;
       categoryId = String(fd.get("categoryId") || "").trim();
       temporaryPrice = parseInt(String(fd.get("temporaryPrice") || "0"), 10);
+      const rawMaxGen = String(fd.get("temporaryMaxGenerations") || "").trim();
+      const parsedMaxGen = rawMaxGen ? parseInt(rawMaxGen, 10) : NaN;
+      temporaryMaxGenerations = Number.isInteger(parsedMaxGen) && parsedMaxGen > 0 ? parsedMaxGen : null;
+      const rawP2Price = String(fd.get("pack2Price") || "").trim();
+      const rawP2Max = String(fd.get("pack2MaxGenerations") || "").trim();
+      const p2PriceNum = rawP2Price ? parseInt(rawP2Price, 10) : NaN;
+      const p2MaxNum = rawP2Max ? parseInt(rawP2Max, 10) : NaN;
+      pack2Price = Number.isInteger(p2PriceNum) && p2PriceNum > 0 ? p2PriceNum : null;
+      pack2MaxGenerations = Number.isInteger(p2MaxNum) && p2MaxNum > 0 ? p2MaxNum : null;
       permanentPrice = parseInt(String(fd.get("permanentPrice") || "0"), 10);
       order = parseInt(String(fd.get("order") || "0"), 10) || 0;
       isPublished = fd.get("isPublished") === "true";
@@ -110,6 +123,18 @@ export async function POST(req: NextRequest) {
       keywords = body.keywords ? String(body.keywords).trim() : null;
       categoryId = String(body.categoryId || "");
       temporaryPrice = Number(body.temporaryPrice || 0);
+      temporaryMaxGenerations =
+        typeof body.temporaryMaxGenerations === "number" && body.temporaryMaxGenerations > 0
+          ? Math.floor(body.temporaryMaxGenerations)
+          : null;
+      pack2Price =
+        typeof body.pack2Price === "number" && body.pack2Price > 0
+          ? Math.floor(body.pack2Price)
+          : null;
+      pack2MaxGenerations =
+        typeof body.pack2MaxGenerations === "number" && body.pack2MaxGenerations > 0
+          ? Math.floor(body.pack2MaxGenerations)
+          : null;
       permanentPrice = Number(body.permanentPrice || 0);
       order = Number(body.order || 0);
       isPublished = Boolean(body.isPublished);
@@ -143,12 +168,17 @@ export async function POST(req: NextRequest) {
         fields: fields as object,
         layout: layout ? (layout as object) : undefined,
         temporaryPrice,
+        temporaryMaxGenerations,
+        pack2Price,
+        pack2MaxGenerations,
         permanentPrice,
         isPublished,
         isVisible,
         order,
       },
     });
+
+    revalidateTag("catalog");
 
     await prisma.auditLog.create({
       data: {

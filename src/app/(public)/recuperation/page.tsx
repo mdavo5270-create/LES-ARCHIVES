@@ -107,8 +107,8 @@ export default function RecuperationPage() {
         </form>
 
         <p className="text-center text-sm mt-6">
-          <Link href="/connexion" className="underline text-archive-600">
-            Retour à la connexion
+          <Link href="/connexion" className="btn-back">
+            ← Retour à la connexion
           </Link>
         </p>
       </div>

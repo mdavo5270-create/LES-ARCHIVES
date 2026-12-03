@@ -15,13 +15,16 @@ body {
 
 @layer components {
   .btn-primary {
-    @apply bg-archive-800 text-white px-5 py-2.5 rounded-lg font-medium hover:bg-archive-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply bg-archive-800 text-white px-5 py-2.5 rounded-full font-medium hover:bg-archive-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
   }
   .btn-secondary {
-    @apply bg-white text-archive-800 border border-archive-300 px-5 py-2.5 rounded-lg font-medium hover:bg-archive-50 transition-colors;
+    @apply bg-white text-archive-800 border border-archive-300 px-5 py-2.5 rounded-full font-medium hover:bg-archive-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
   }
   .btn-gold {
-    @apply bg-gold-500 text-white px-5 py-2.5 rounded-lg font-medium hover:bg-gold-600 transition-colors;
+    @apply bg-gold-500 text-white px-5 py-2.5 rounded-full font-medium hover:bg-gold-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-back {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-archive-300 bg-white px-4 py-1.5 text-sm font-medium text-archive-700 hover:bg-archive-100 hover:text-archive-950 transition-colors shadow-sm;
   }
   .card {
     @apply bg-white rounded-xl border border-archive-200 shadow-sm;
