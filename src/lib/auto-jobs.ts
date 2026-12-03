@@ -5,7 +5,7 @@ const globalForJobs = globalThis as unknown as {
   __lesArchivesAutoJobsStarted?: boolean;
 };
 
-async function runMaintenanceCycle() {
+export async function runMaintenanceCycle() {
   const now = new Date();
 
   await prisma.purchase.updateMany({
@@ -22,6 +22,17 @@ async function runMaintenanceCycle() {
   await prisma.auditLog
     .deleteMany({
       where: { action: { startsWith: "RL:" }, createdAt: { lt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
+    })
+    .catch(() => null);
+  await prisma.telegramLog
+    .deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000) } } })
+    .catch(() => null);
+  await prisma.telegramUpdate
+    .deleteMany({
+      where: {
+        status: { in: ["PROCESSED", "FAILED"] },
+        updatedAt: { lt: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000) },
+      },
     })
     .catch(() => null);
   const techRows = await prisma.setting
@@ -91,6 +102,7 @@ async function runMaintenanceCycle() {
 }
 
 export function startAutoJobs() {
+  if (process.env.NODE_ENV === "production") return;
   if (globalForJobs.__lesArchivesAutoJobsStarted) return;
   globalForJobs.__lesArchivesAutoJobsStarted = true;
 

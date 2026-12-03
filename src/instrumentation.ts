@@ -7,7 +7,7 @@ export async function register() {
       import("./lib/telegram-poller"),
       import("./lib/auto-jobs"),
     ]);
-    startTelegramPoller();
     startAutoJobs();
+    startTelegramPoller();
   }
 }

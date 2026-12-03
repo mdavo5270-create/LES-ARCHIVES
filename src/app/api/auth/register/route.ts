@@ -21,6 +21,9 @@ const schema = z.object({
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req.headers);
+  if (ip === "unknown" && process.env.NODE_ENV === "production") {
+    return NextResponse.json({ error: "Adresse IP client indisponible" }, { status: 503 });
+  }
   if (!(await rateLimit("register", ip, 5, 60 * 60 * 1000))) {
     return NextResponse.json(TOO_MANY, { status: 429 });
   }

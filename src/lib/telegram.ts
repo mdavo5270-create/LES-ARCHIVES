@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { after } from "next/server";
 import { prisma } from "./prisma";
 import { getSetting, setSetting } from "./settings";
 
@@ -20,20 +21,78 @@ export const DEFAULT_TELEGRAM_CONFIG: TelegramConfig = {
   autoNotifySupport: true,
 };
 
+const TELEGRAM_CONFIG_TTL_MS = 60_000;
+type TelegramConfigCache = {
+  value?: TelegramConfig;
+  expiresAt: number;
+  pending?: Promise<TelegramConfig>;
+  generation: number;
+};
+const globalForTelegram = globalThis as unknown as {
+  __lesArchivesTelegramConfigCache?: TelegramConfigCache;
+};
+
+function getConfigCache(): TelegramConfigCache {
+  const cache = (globalForTelegram.__lesArchivesTelegramConfigCache ??= {
+    expiresAt: 0,
+    generation: 0,
+  });
+  cache.generation ??= 0;
+  return cache;
+}
+
 export async function getTelegramConfig(): Promise<TelegramConfig> {
-  const saved = await getSetting<Partial<TelegramConfig>>("telegram_config", {});
-  return {
-    botToken: saved.botToken || process.env.TELEGRAM_BOT_TOKEN || "",
-    botUsername: saved.botUsername || process.env.TELEGRAM_BOT_USERNAME || "",
-    enabled: saved.enabled ?? Boolean(process.env.TELEGRAM_BOT_TOKEN),
-    autoNotifyRecharge: saved.autoNotifyRecharge !== false,
-    autoNotifyPurchase: saved.autoNotifyPurchase !== false,
-    autoNotifySupport: saved.autoNotifySupport !== false,
-  };
+  const cache = getConfigCache();
+  if (cache.value && cache.expiresAt > Date.now()) return cache.value;
+  if (cache.pending) return cache.pending;
+
+  const generation = cache.generation;
+  const pending = (async () => {
+    const saved = await getSetting<Partial<TelegramConfig>>("telegram_config", {});
+    const value: TelegramConfig = {
+      botToken: saved.botToken || process.env.TELEGRAM_BOT_TOKEN || "",
+      botUsername: saved.botUsername || process.env.TELEGRAM_BOT_USERNAME || "",
+      enabled: saved.enabled ?? Boolean(process.env.TELEGRAM_BOT_TOKEN),
+      autoNotifyRecharge: saved.autoNotifyRecharge !== false,
+      autoNotifyPurchase: saved.autoNotifyPurchase !== false,
+      autoNotifySupport: saved.autoNotifySupport !== false,
+    };
+    if (cache.generation === generation) {
+      cache.value = value;
+      cache.expiresAt = Date.now() + TELEGRAM_CONFIG_TTL_MS;
+    }
+    return value;
+  })();
+  cache.pending = pending;
+
+  try {
+    return await pending;
+  } finally {
+    if (cache.pending === pending) cache.pending = undefined;
+  }
 }
 
 export async function saveTelegramConfig(cfg: TelegramConfig) {
-  return setSetting("telegram_config", cfg as unknown as Prisma.InputJsonValue);
+  const saved = await setSetting("telegram_config", cfg as unknown as Prisma.InputJsonValue);
+  const cache = getConfigCache();
+  cache.generation += 1;
+  cache.value = cfg;
+  cache.expiresAt = Date.now() + TELEGRAM_CONFIG_TTL_MS;
+  cache.pending = undefined;
+  return saved;
+}
+
+function writeTelegramLog(data: Prisma.TelegramLogCreateInput) {
+  const write = () =>
+    prisma.telegramLog.create({ data }).then(() => undefined).catch((error) => {
+      console.error("[TelegramLog] write failed:", error);
+    });
+  try {
+    after(write);
+  } catch {
+    // Poller and local background jobs may call this outside a request context.
+    void write();
+  }
 }
 
 export function maskToken(token: string): string {
@@ -51,15 +110,13 @@ export async function sendTelegramMessage(params: {
 }): Promise<{ ok: boolean; error?: string }> {
   const cfg = await getTelegramConfig();
   if (!cfg.enabled || !cfg.botToken) {
-    await prisma.telegramLog.create({
-      data: {
-        userId: params.userId,
-        chatId: params.chatId,
-        message: params.message,
-        status: "SKIPPED",
-        error: "Bot Telegram désactivé ou token absent",
-        sentById: params.sentById,
-      },
+    writeTelegramLog({
+      userId: params.userId,
+      chatId: params.chatId,
+      message: params.message,
+      status: "SKIPPED",
+      error: "Bot Telegram désactivé ou token absent",
+      sentById: params.sentById,
     });
     return { ok: false, error: "Bot Telegram désactivé ou token non configuré" };
   }
@@ -81,40 +138,34 @@ export async function sendTelegramMessage(params: {
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) {
       const errMsg = data.description || `HTTP ${res.status}`;
-      await prisma.telegramLog.create({
-        data: {
-          userId: params.userId,
-          chatId: params.chatId,
-          message: params.message,
-          status: "FAILED",
-          error: errMsg,
-          sentById: params.sentById,
-        },
-      });
-      return { ok: false, error: errMsg };
-    }
-
-    await prisma.telegramLog.create({
-      data: {
-        userId: params.userId,
-        chatId: params.chatId,
-        message: params.message,
-        status: "SENT",
-        sentById: params.sentById,
-      },
-    });
-    return { ok: true };
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Erreur réseau Telegram";
-    await prisma.telegramLog.create({
-      data: {
+      writeTelegramLog({
         userId: params.userId,
         chatId: params.chatId,
         message: params.message,
         status: "FAILED",
-        error: msg,
+        error: errMsg,
         sentById: params.sentById,
-      },
+      });
+      return { ok: false, error: errMsg };
+    }
+
+    writeTelegramLog({
+      userId: params.userId,
+      chatId: params.chatId,
+      message: params.message,
+      status: "SENT",
+      sentById: params.sentById,
+    });
+    return { ok: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Erreur réseau Telegram";
+    writeTelegramLog({
+      userId: params.userId,
+      chatId: params.chatId,
+      message: params.message,
+      status: "FAILED",
+      error: msg,
+      sentById: params.sentById,
     });
     return { ok: false, error: msg };
   }
@@ -149,13 +200,11 @@ export async function sendTelegramDocument(params: {
     if (!res.ok || !data.ok) {
       return { ok: false, error: data.description || `HTTP ${res.status}` };
     }
-    await prisma.telegramLog.create({
-      data: {
-        userId: params.userId,
-        chatId: params.chatId,
-        message: `[PDF] ${params.filename}`,
-        status: "SENT",
-      },
+    writeTelegramLog({
+      userId: params.userId,
+      chatId: params.chatId,
+      message: `[PDF] ${params.filename}`,
+      status: "SENT",
     });
     return { ok: true };
   } catch (err: unknown) {

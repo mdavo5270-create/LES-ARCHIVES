@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { getTelegramConfig } from "./telegram";
-import { processTelegramUpdate, type TelegramUpdate } from "./telegram-handler";
+import { enqueueTelegramUpdate, processPendingTelegramUpdates } from "./telegram-queue";
+import type { TelegramUpdate } from "./telegram-handler";
 
 const globalForPoller = globalThis as unknown as {
   __lesArchivesTgPollerStarted?: boolean;
@@ -55,12 +56,13 @@ async function pollLoop() {
       if (res.ok && data?.ok && Array.isArray(data.result)) {
         const updates: TelegramUpdate[] = data.result;
         for (const upd of updates) {
+          // Persist before advancing the Telegram offset. Replayed poll results are
+          // harmless because update_id is the queue's primary key.
+          await enqueueTelegramUpdate(upd);
           offset = Math.max(offset, upd.update_id + 1);
-          // On acquitte AVANT le traitement : au pire une mise à jour est perdue, jamais rejouée
-          // (les actions rejouées — achats, recharges — sont plus dangereuses qu'un message perdu).
           await saveOffset(offset);
-          await processTelegramUpdate(upd).catch((err) =>
-            console.error("[Telegram Poller] update error:", err)
+          await processPendingTelegramUpdates(1).catch((err) =>
+            console.error("[Telegram Poller] queue error:", err)
           );
         }
       } else {
@@ -73,8 +75,9 @@ async function pollLoop() {
 }
 
 export function startTelegramPoller() {
-  // À désactiver (TELEGRAM_POLLER=off) en production serverless / multi-instances : utilisez le webhook.
+  // Opt-in only in production serverless; use the webhook there by default.
   if (process.env.TELEGRAM_POLLER === "off") return;
+  if (process.env.NODE_ENV === "production" && process.env.TELEGRAM_POLLER !== "on") return;
   if (globalForPoller.__lesArchivesTgPollerStarted) return;
   globalForPoller.__lesArchivesTgPollerStarted = true;
   void pollLoop();

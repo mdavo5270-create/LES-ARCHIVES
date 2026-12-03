@@ -50,3 +50,27 @@ export const getCachedPackages = unstable_cache(
   ["credit-packages-v1"],
   { revalidate: 60, tags: ["catalog"] }
 );
+
+export const getCachedTemplates = unstable_cache(
+  async () =>
+    prisma.template.findMany({
+      where: { isPublished: true, isVisible: true },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        description: true,
+        keywords: true,
+        imageUrl: true,
+        temporaryPrice: true,
+        temporaryMaxGenerations: true,
+        pack2Price: true,
+        pack2MaxGenerations: true,
+        permanentPrice: true,
+        category: { select: { id: true, name: true, slug: true } },
+      },
+      orderBy: [{ order: "asc" }, { name: "asc" }],
+    }),
+  ["templates-list-v1"],
+  { revalidate: 60, tags: ["catalog"] }
+);

@@ -16,6 +16,9 @@ const MAX_ATTEMPTS_PER_ACCOUNT = 8;
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req.headers);
+  if (ip === "unknown" && process.env.NODE_ENV === "production") {
+    return NextResponse.json({ error: "Adresse IP client indisponible" }, { status: 503 });
+  }
 
   try {
     const body = await req.json();
@@ -23,12 +26,8 @@ export async function POST(req: NextRequest) {
     const identifier = data.identifier.trim().toUpperCase();
 
     const since = new Date(Date.now() - WINDOW_MS);
-    const recentFails = await prisma.auditLog.count({
-      where: {
-        action: "USER_LOGIN_FAILED",
-        ip,
-        createdAt: { gte: since },
-      },
+    const recentFails = ip === "unknown" ? 0 : await prisma.auditLog.count({
+      where: { action: "USER_LOGIN_FAILED", ip, createdAt: { gte: since } },
     });
 
     if (recentFails >= MAX_ATTEMPTS) {
@@ -58,9 +57,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Verrouillage par compte (indépendant de l'IP) : empêche le brute-force distribué.
+    // Limiter par compte et IP évite qu'un tiers bloque le compte depuis une autre adresse.
     const accountFails = await prisma.auditLog.count({
-      where: { action: "USER_LOGIN_FAILED", userId: user.id, createdAt: { gte: since } },
+      where: { action: "USER_LOGIN_FAILED", userId: user.id, ip, createdAt: { gte: since } },
     });
     if (accountFails >= MAX_ATTEMPTS_PER_ACCOUNT) {
       return NextResponse.json(

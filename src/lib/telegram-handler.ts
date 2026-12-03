@@ -30,6 +30,7 @@ import {
 } from "./settings";
 import { createNotification, notifyAdminsTelegram } from "./notifications";
 import { normalizePhone } from "./utils";
+import { paymentReferenceKey } from "./payment-reference";
 import type { TemplateField, TemplateLayout } from "@/types";
 
 export interface TelegramUpdate {
@@ -814,7 +815,7 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
   // A. Gestion des boutons inline (callback_query)
   if (update.callback_query) {
     const cq = update.callback_query;
-    await answerCallbackQuery(cq.id);
+    void answerCallbackQuery(cq.id);
     const chatId = cq.message?.chat?.id ? String(cq.message.chat.id) : null;
     const data = cq.data || "";
     if (!chatId) return;
@@ -1678,7 +1679,6 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
             return;
           }
           proofUrl = await savePrivateFile("proofs", `proof${PROOF_EXT[kind]}`, dl.buffer);
-          if (!paymentRef) paymentRef = "Preuve Telegram";
         }
       }
 
@@ -1691,9 +1691,13 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
         return;
       }
 
-      if (paymentRef && paymentRef !== "Preuve Telegram") {
+      const paymentRefKey = paymentReferenceKey(paymentRef);
+      if (paymentRef && paymentRefKey) {
         const dup = await prisma.recharge.findFirst({
-          where: { paymentRef, status: { in: ["PENDING", "APPROVED"] } },
+          where: {
+            status: { in: ["PENDING", "APPROVED"] },
+            OR: [{ paymentRefKey }, { paymentRef }],
+          },
           select: { id: true },
         });
         if (dup) {
@@ -1713,16 +1717,30 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
         });
         return;
       }
-      const recharge = await prisma.recharge.create({
-        data: {
-          userId: linkedUser.id,
-          amountFcfa,
-          credits,
-          status: "PENDING",
-          paymentRef,
-          proofUrl,
-        },
-      });
+      let recharge: Awaited<ReturnType<typeof prisma.recharge.create>>;
+      try {
+        recharge = await prisma.recharge.create({
+          data: {
+            userId: linkedUser.id,
+            amountFcfa,
+            credits,
+            status: "PENDING",
+            paymentRef,
+            paymentRefKey,
+            proofUrl,
+          },
+        });
+      } catch (error) {
+        if (paymentRefKey && typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
+          await sendTelegramMessage({
+            chatId,
+            userId: linkedUser.id,
+            message: "❌ Cette référence de transaction a déjà été utilisée.",
+          });
+          return;
+        }
+        throw error;
+      }
 
       await setState(chatId, null);
       await prisma.notification.create({

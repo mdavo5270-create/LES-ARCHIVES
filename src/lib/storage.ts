@@ -50,6 +50,9 @@ export async function savePrivateFileAtKey(
 ): Promise<string> {
   const sb = getSupabaseStorageConfig();
   const split = splitKey(relativeKey);
+  if (!sb && process.env.NODE_ENV === "production") {
+    throw new Error("Supabase Storage doit être configuré en production.");
+  }
   if (sb && split) {
     const res = await fetch(
       `${sb.url}/storage/v1/object/${split.bucket}/${split.objectPath}`,
@@ -80,6 +83,7 @@ export async function savePrivateFileAtKey(
 export async function readPrivateFile(relativeKey: string): Promise<Buffer | null> {
   const sb = getSupabaseStorageConfig();
   const split = splitKey(relativeKey);
+  if (!sb && process.env.NODE_ENV === "production") return null;
   if (sb && split) {
     try {
       const res = await fetch(
@@ -96,8 +100,10 @@ export async function readPrivateFile(relativeKey: string): Promise<Buffer | nul
         return Buffer.from(await res.arrayBuffer());
       }
     } catch {
+      if (process.env.NODE_ENV === "production") return null;
       // fallback to local disk if present
     }
+    if (process.env.NODE_ENV === "production") return null;
   }
 
   try {
@@ -111,6 +117,7 @@ export async function readPrivateFile(relativeKey: string): Promise<Buffer | nul
 export async function privateFileExists(relativeKey: string): Promise<boolean> {
   const buf = await readPrivateFile(relativeKey);
   if (buf) return true;
+  if (process.env.NODE_ENV === "production") return false;
   try {
     const target = safeJoin(relativeKey);
     await access(target);

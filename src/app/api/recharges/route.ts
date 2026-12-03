@@ -8,6 +8,7 @@ import { createNotification, notifyAdminsTelegram } from "@/lib/notifications";
 import { rateLimit, TOO_MANY } from "@/lib/rate-limit";
 import { escapeHtml } from "@/lib/html";
 import { PROOF_EXT, sniffProofType } from "@/lib/upload-check";
+import { paymentReferenceKey } from "@/lib/payment-reference";
 
 const MAX_RECHARGE_FCFA = 5_000_000;
 const MAX_PENDING_RECHARGES = 5;
@@ -153,9 +154,13 @@ export async function POST(req: NextRequest) {
     }
 
     // Une même référence de paiement ne peut pas justifier deux recharges (fraude par réutilisation).
-    if (paymentRef) {
+    const paymentRefKey = paymentReferenceKey(paymentRef);
+    if (paymentRef && paymentRefKey) {
       const dup = await prisma.recharge.findFirst({
-        where: { paymentRef, status: { in: ["PENDING", "APPROVED"] } },
+        where: {
+          status: { in: ["PENDING", "APPROVED"] },
+          OR: [{ paymentRefKey }, { paymentRef }],
+        },
         select: { id: true },
       });
       if (dup) {
@@ -173,6 +178,7 @@ export async function POST(req: NextRequest) {
         credits,
         status: "PENDING",
         paymentRef,
+        paymentRefKey,
         proofUrl,
       },
     });
@@ -197,6 +203,12 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: "Données invalides" }, { status: 400 });
+    }
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
+      return NextResponse.json(
+        { error: "Cette référence de transaction a déjà été utilisée." },
+        { status: 409 }
+      );
     }
     console.error("[Recharge]", error);
     return NextResponse.json({ error: "Erreur" }, { status: 500 });

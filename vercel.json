@@ -1,7 +1,8 @@
 {
+  "regions": ["dub1"],
   "crons": [
     {
-      "path": "/api/health",
+      "path": "/api/cron/maintenance",
       "schedule": "0 9 * * *"
     }
   ]

@@ -16,10 +16,11 @@ const ADMIN_API_PUBLIC = [`${ADMIN_API}/auth/login`, `${ADMIN_API}/auth/recover`
 
 function ipAllowed(request: NextRequest): boolean {
   const allowedIpsRaw = process.env.ADMIN_ALLOWED_IPS?.trim();
-  if (!allowedIpsRaw) return true;
+  if (!allowedIpsRaw) return process.env.NODE_ENV !== "production";
   const allowed = allowedIpsRaw.split(",").map((s) => s.trim()).filter(Boolean);
-  if (allowed.length === 0) return true;
-  return allowed.includes(getClientIp(request.headers));
+  if (allowed.length === 0) return process.env.NODE_ENV !== "production";
+  const ip = getClientIp(request.headers);
+  return ip !== "unknown" && allowed.includes(ip);
 }
 
 type AdminClaims = {

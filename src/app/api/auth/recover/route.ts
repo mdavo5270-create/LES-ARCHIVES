@@ -20,6 +20,9 @@ export async function POST(req: NextRequest) {
     const phone = normalizePhone(data.phone);
 
     const ip = getClientIp(req.headers);
+    if (ip === "unknown" && process.env.NODE_ENV === "production") {
+      return NextResponse.json({ error: "Adresse IP client indisponible" }, { status: 503 });
+    }
     if (
       !(await rateLimit("recover-ip", ip, 5, 60 * 60 * 1000)) ||
       !(await rateLimit("recover-phone", phone, 3, 24 * 60 * 60 * 1000))

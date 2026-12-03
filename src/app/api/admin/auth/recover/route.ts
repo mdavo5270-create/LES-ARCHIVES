@@ -11,7 +11,11 @@ const schema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  if (!(await rateLimit("admin-recover", getClientIp(req.headers), 3, 60 * 60 * 1000))) {
+  const ip = getClientIp(req.headers);
+  if (ip === "unknown" && process.env.NODE_ENV === "production") {
+    return NextResponse.json({ error: "Adresse IP client indisponible" }, { status: 503 });
+  }
+  if (!(await rateLimit("admin-recover", ip, 3, 60 * 60 * 1000))) {
     return NextResponse.json(TOO_MANY, { status: 429 });
   }
   try {

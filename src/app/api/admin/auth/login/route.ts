@@ -19,6 +19,9 @@ const MAX_ATTEMPTS_PER_ACCOUNT = 15; // seuil plus haut que par IP : évite qu'u
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req.headers);
+  if (ip === "unknown" && process.env.NODE_ENV === "production") {
+    return NextResponse.json({ error: "Adresse IP client indisponible" }, { status: 503 });
+  }
   const userAgent = req.headers.get("user-agent")?.slice(0, 250) || undefined;
 
   try {
@@ -32,7 +35,7 @@ export async function POST(req: NextRequest) {
         where: { success: false, createdAt: { gte: since }, ip },
       }),
       prisma.adminLoginLog.count({
-        where: { success: false, createdAt: { gte: since }, identifier },
+        where: { success: false, createdAt: { gte: since }, identifier, ip },
       }),
     ]);
 

@@ -29,7 +29,7 @@ export async function GET(
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       "Content-Type": contentType,
-      "Cache-Control": "public, max-age=86400",
+      "Cache-Control": "public, s-maxage=31536000, max-age=86400, immutable",
     },
   });
 }

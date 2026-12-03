@@ -1,6 +1,9 @@
 import crypto from "crypto";
-import { NextRequest, NextResponse } from "next/server";
-import { processTelegramUpdate, type TelegramUpdate } from "@/lib/telegram-handler";
+import { after, NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { enqueueTelegramUpdate, processPendingTelegramUpdates } from "@/lib/telegram-queue";
+
+export const maxDuration = 60;
 
 function safeEqual(a: string, b: string): boolean {
   const ab = Buffer.from(a);
@@ -20,10 +23,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const update = (await req.json().catch(() => null)) as TelegramUpdate | null;
-  if (update) {
-    await processTelegramUpdate(update);
-  }
+  const body = await req.json().catch(() => null);
+  const update = z.object({ update_id: z.number().int().nonnegative().safe() }).passthrough().safeParse(body);
+  if (!update.success) return NextResponse.json({ error: "Mise à jour invalide" }, { status: 400 });
 
-  return NextResponse.json({ ok: true });
+  await enqueueTelegramUpdate(update.data as Parameters<typeof enqueueTelegramUpdate>[0]);
+  after(() => processPendingTelegramUpdates(1).catch((error) => {
+    console.error("[Telegram Queue] deferred processing failed:", error);
+  }));
+
+  return NextResponse.json({ ok: true }, { status: 200 });
 }
