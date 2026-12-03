@@ -659,17 +659,19 @@ async function promptNextTemplateField(
       rows.push([{ text: opt, callback_data: `fsel:${opt.slice(0, 45)}` }]);
     }
   }
+  if (field.defaultValue) {
+    rows.push([{ text: `📌 Défaut : ${field.defaultValue.slice(0, 32)}`, callback_data: "fdef" }]);
+  }
   if (!field.required) {
     rows.push([{ text: "⏭️ Passer ce champ", callback_data: "fskip" }]);
   }
   rows.push([{ text: "❌ Annuler", callback_data: "menu:home" }]);
 
-  const hint =
-    field.type === "date"
-      ? " (ex: 01/12/2026)"
-      : field.placeholder
-      ? ` (ex: ${field.placeholder})`
-      : "";
+  const hint = field.placeholder
+    ? ` (ex: ${field.placeholder})`
+    : field.type === "date"
+    ? " (ex: 01/12/2026)"
+    : "";
 
   await sendTelegramMessage({
     chatId,
@@ -1011,7 +1013,7 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       );
       return;
     }
-    if (data === "fskip" || data.startsWith("fsel:")) {
+    if (data === "fskip" || data === "fdef" || data.startsWith("fsel:")) {
       const state = await getState(chatId);
       if (!state || state.step !== "FILL_FIELD") return;
       const templateId = String(state.data.templateId);
@@ -1024,7 +1026,12 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       const fields = (template.fields as unknown as TemplateField[]) || [];
       const currentField = fields[fieldIndex];
       if (currentField) {
-        values[currentField.key] = data === "fskip" ? "" : data.slice(5);
+        values[currentField.key] =
+          data === "fskip"
+            ? ""
+            : data === "fdef"
+            ? currentField.defaultValue || ""
+            : data.slice(5);
       }
       await promptNextTemplateField(
         chatId,

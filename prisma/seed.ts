@@ -74,6 +74,17 @@ async function main() {
   console.log("Packages crédits OK");
 
   // Catégories
+  const catRecusBancaires = await prisma.category.upsert({
+    where: { slug: "recus-bancaires" },
+    update: {},
+    create: {
+      id: "cat-recus-bancaires",
+      name: "Reçus Bancaires & Tickets",
+      slug: "recus-bancaires",
+      description: "Reçus bancaires thermiques 80 mm, bordereaux et tickets ATM",
+      order: 0,
+    },
+  });
   const catContrat = await prisma.category.upsert({
     where: { slug: "contrats" },
     update: {},
@@ -116,6 +127,49 @@ async function main() {
   });
 
   // Templates exemples
+  await prisma.template.upsert({
+    where: { slug: "recu-bancaire-bcp" },
+    update: {},
+    create: {
+      id: "tpl-recu-bcp",
+      name: "Reçu Bancaire BCP (Ticket 80 mm)",
+      slug: "recu-bancaire-bcp",
+      description:
+        "Reçu thermique BCP 40 colonnes au format exact 80 mm (Courier) pour virement CTA. AHORROS S/ NRO, carte masquée, ARQC et séquence VISA CHIP.",
+      keywords: "bcp banque recu ticket thermique 80mm virement transfert soles viabcp arqc",
+      categoryId: catRecusBancaires.id,
+      imageUrl: "/templates/bcp-recu.svg",
+      originalFileKey: "templates/recu-bcp-80mm.pdf",
+      temporaryPrice: 5,
+      permanentPrice: 30,
+      isPublished: true,
+      isVisible: true,
+      order: 0,
+      fields: [
+        { key: "date", label: "Date de l'opération (AAAA-MM-JJ)", type: "date", required: true, defaultValue: "2026-11-27", placeholder: "2026-11-27" },
+        { key: "time", label: "Heure (HH:MM:SS)", type: "text", required: true, defaultValue: "12:10:13", placeholder: "12:10:13" },
+        { key: "terminal", label: "Code terminal / caisse", type: "text", required: true, defaultValue: "C194504", placeholder: "C194504" },
+        { key: "operation", label: "Numéro d'opération (OPE.)", type: "text", required: true, defaultValue: "3092", placeholder: "3092" },
+        { key: "card", label: "Numéro de carte (6 premiers + 4 derniers)", type: "text", required: true, defaultValue: "455788++++++8208", placeholder: "455788++++++8208" },
+        { key: "account1", label: "Compte source (CTA. AHORROS S/ NRO)", type: "text", required: true, defaultValue: "19415039827043", placeholder: "19415039827043" },
+        { key: "account2", label: "Compte destinataire (CTA. AHORROS S/ NRO)", type: "text", required: true, defaultValue: "19470246384041", placeholder: "19470246384041" },
+        { key: "amount", label: "Montant (S/)", type: "number", required: true, defaultValue: "1000", placeholder: "1000" },
+        { key: "beneficiary", label: "Client / Bénéficiaire", type: "text", required: true, defaultValue: "ALCANTARA ZEGARRA JOSE LUIS", placeholder: "ALCANTARA ZEGARRA JOSE LUIS" },
+        { key: "sequence", label: "Séquence (9 chiffres)", type: "text", required: true, defaultValue: "000031010", placeholder: "000031010" },
+        { key: "arqc", label: "Code ARQC (16 hex)", type: "text", required: true, defaultValue: "339510366B6BFA17", placeholder: "339510366B6BFA17" },
+      ],
+      layout: {
+        renderer: "bcp-ticket",
+        headerTitle: "RECU BANCAIRE BCP — TICKET THERMIQUE 80 MM",
+        headerSubtitle: "Format 40 colonnes · Red de Cajeros Automaticos BCP",
+        referencePrefix: "BCP",
+        footerText: "RED DE CAJEROS AUTOMATICOS BCP",
+        showSignature: false,
+        allowCustomClauses: false,
+      },
+    },
+  });
+
   await prisma.template.upsert({
     where: { slug: "contrat-de-location" },
     update: {

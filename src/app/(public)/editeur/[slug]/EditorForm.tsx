@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2, Eye, FileEdit } from "lucide-react";
+import { Plus, Trash2, Eye, FileEdit, RotateCcw } from "lucide-react";
+import { BCP_SAMPLE, bcpTicketLines, mapFieldsToBcpTicket } from "@/lib/bcp-ticket";
 import type { TemplateField, TemplateLayout } from "@/types";
 
 interface ClauseItem {
@@ -171,9 +172,32 @@ export function EditorForm({
     );
   }
 
+  const isBcpTicket = layout?.renderer === "bcp-ticket";
   const signatureFields = fields.filter((f) => f.type === "signature");
   const regularFields = fields.filter((f) => f.type !== "table" && f.type !== "signature");
   const tableFields = fields.filter((f) => f.type === "table");
+
+  const bcpPreviewText = useMemo(() => {
+    if (!isBcpTicket) return "";
+    return bcpTicketLines(mapFieldsToBcpTicket(values)).join("\n");
+  }, [isBcpTicket, values]);
+
+  function loadBcpSample() {
+    setValues((prev) => ({
+      ...prev,
+      date: BCP_SAMPLE.date,
+      time: BCP_SAMPLE.time,
+      terminal: BCP_SAMPLE.terminal,
+      operation: BCP_SAMPLE.operation,
+      card: BCP_SAMPLE.card,
+      account1: BCP_SAMPLE.account1,
+      account2: BCP_SAMPLE.account2,
+      amount: BCP_SAMPLE.amount,
+      beneficiary: BCP_SAMPLE.beneficiary,
+      sequence: BCP_SAMPLE.sequence,
+      arqc: BCP_SAMPLE.arqc,
+    }));
+  }
 
   return (
     <div>
@@ -413,16 +437,42 @@ export function EditorForm({
           </form>
         </div>
 
-        {/* Aperçu en direct A4 */}
+        {/* Aperçu en direct */}
         <div className={`lg:col-span-6 ${mobileTab === "edit" ? "hidden lg:block" : ""}`}>
           <div className="sticky top-20">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-medium uppercase tracking-wider text-archive-500">
                 Prévisualisation du document
               </span>
-              <span className="text-xs text-archive-500">Mise en page A4</span>
+              <span className="text-xs text-archive-500">
+                {isBcpTicket ? "Ticket thermique 80 mm · 40 colonnes" : "Mise en page A4"}
+              </span>
             </div>
 
+            {isBcpTicket ? (
+              <div className="rounded-xl border border-archive-200 bg-[#e4e1db] p-5 sm:p-7 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#14315c]">
+                    Aperçu fidèle au PDF généré (Courier 80 mm)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={loadBcpSample}
+                    className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded bg-white/80 hover:bg-white text-[#14315c] border border-[#d4d0c7]"
+                  >
+                    <RotateCcw className="w-3 h-3" /> Exemple BCP
+                  </button>
+                </div>
+                <div
+                  className="mx-auto max-w-[24rem] bg-[#f7f6f2] text-[#161616] px-4 py-6 shadow-[0_18px_40px_rgba(22,22,22,0.14)] overflow-x-auto"
+                  style={{ fontVariantLigatures: "none" }}
+                >
+                  <pre className="font-mono text-[11px] sm:text-[12px] leading-[1.6] whitespace-pre m-0">
+                    {bcpPreviewText}
+                  </pre>
+                </div>
+              </div>
+            ) : (
             <div className="bg-white border border-archive-200 rounded-xl shadow-md overflow-hidden">
               <div className="h-2 bg-archive-800" />
               <div className="h-1 bg-gold-500" />
@@ -545,6 +595,7 @@ export function EditorForm({
                 </div>
               </div>
             </div>
+            )}
           </div>
         </div>
       </div>

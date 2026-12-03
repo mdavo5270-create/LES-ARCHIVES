@@ -1,5 +1,6 @@
 import { PDFDocument, PDFPage, PDFFont, StandardFonts, rgb } from "pdf-lib";
 import { readPrivateFile } from "./storage";
+import { bcpTicketPdfBytes, mapFieldsToBcpTicket } from "./bcp-ticket";
 import type { TemplateField, TemplateLayout } from "@/types";
 
 export interface DocumentClause {
@@ -132,6 +133,9 @@ export function parseTableRows(raw: string | undefined): Record<string, string>[
 export async function generateDocumentPdf(input: GeneratePdfInput): Promise<Uint8Array> {
   const generatedAt = input.generatedAt || new Date();
   const layout = input.layout || {};
+  if (layout.renderer === "bcp-ticket") {
+    return bcpTicketPdfBytes(mapFieldsToBcpTicket(input.fieldValues || {}));
+  }
   const fields = input.fields || [];
   const clauses = (input.clauses || []).filter((c) => c.title.trim() || c.content.trim());
 

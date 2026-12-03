@@ -3,6 +3,8 @@ import { Prisma, TransactionType, PurchaseType } from "@prisma/client";
 import { getTemporaryHours } from "./settings";
 import { createNotification } from "./notifications";
 
+const TX_OPTIONS = { maxWait: 10000, timeout: 25000 };
+
 /**
  * Verrouille la ligne utilisateur pour la durée de la transaction (SELECT ... FOR UPDATE).
  * Sérialise les opérations concurrentes d'un même compte (double achat, double dépense).
@@ -49,7 +51,7 @@ export async function creditWallet(
     });
 
     return user;
-  });
+  }, TX_OPTIONS);
 }
 
 /**
@@ -93,7 +95,7 @@ export async function debitWallet(
     });
 
     return updated;
-  });
+  }, TX_OPTIONS);
 }
 
 /**
@@ -162,7 +164,7 @@ export async function adminAdjustCredits(
     });
 
     return resUser;
-  });
+  }, TX_OPTIONS);
 
   await createNotification(targetUserId, {
     type: "RECHARGE",
@@ -189,54 +191,36 @@ export async function purchaseTemplate(
   templateId: string,
   type: PurchaseType
 ) {
-  const tempHours = await getTemporaryHours();
+  const [tempHours, template] = await Promise.all([
+    getTemporaryHours(),
+    prisma.template.findUnique({ where: { id: templateId } }),
+  ]);
+  if (!template || !template.isPublished || !template.isVisible) {
+    throw new Error("Template introuvable ou non disponible");
+  }
+  const price =
+    type === "TEMPORARY" ? template.temporaryPrice : template.permanentPrice;
 
   const txResult = await prisma.$transaction(async (tx) => {
     // Sérialise les achats d'un même utilisateur (anti double-clic / requêtes parallèles).
     await lockUser(tx, userId);
 
-    const template = await tx.template.findUnique({
-      where: { id: templateId },
+    const activePurchases = await tx.purchase.findMany({
+      where: { userId, templateId, isActive: true },
     });
-    if (!template || !template.isPublished || !template.isVisible) {
-      throw new Error("Template introuvable ou non disponible");
-    }
-
-    const price =
-      type === "TEMPORARY" ? template.temporaryPrice : template.permanentPrice;
-
-    const existingPermanent = await tx.purchase.findFirst({
-      where: {
-        userId,
-        templateId,
-        type: "PERMANENT",
-        isActive: true,
-      },
-    });
-    if (existingPermanent) {
+    if (activePurchases.some((p) => p.type === "PERMANENT")) {
       throw new Error("Vous possédez déjà cet accès définitif");
     }
-
-    if (type === "TEMPORARY") {
-      const existingTemp = await tx.purchase.findFirst({
-        where: {
-          userId,
-          templateId,
-          type: "TEMPORARY",
-          isActive: true,
-          expiresAt: { gt: new Date() },
-        },
-      });
-      if (existingTemp) {
-        throw new Error("Vous avez déjà un accès temporaire actif pour ce template");
-      }
+    if (
+      type === "TEMPORARY" &&
+      activePurchases.some(
+        (p) => p.type === "TEMPORARY" && p.expiresAt && p.expiresAt > new Date()
+      )
+    ) {
+      throw new Error("Vous avez déjà un accès temporaire actif pour ce template");
     }
 
-    const user = await tx.user.findUnique({ where: { id: userId } });
-    if (!user || user.isBlocked) {
-      throw new Error("Compte introuvable ou bloqué");
-    }
-    // Débit conditionnel atomique (jamais de solde négatif).
+    // Débit conditionnel atomique (jamais de solde négatif ou compte bloqué).
     const debit = await tx.user.updateMany({
       where: { id: userId, isBlocked: false, credits: { gte: price } },
       data: {
@@ -245,6 +229,13 @@ export async function purchaseTemplate(
       },
     });
     if (debit.count === 0) {
+      const checkUser = await tx.user.findUnique({
+        where: { id: userId },
+        select: { isBlocked: true },
+      });
+      if (!checkUser || checkUser.isBlocked) {
+        throw new Error("Compte introuvable ou bloqué");
+      }
       throw new Error("Solde insuffisant");
     }
     const updated = await tx.user.findUniqueOrThrow({ where: { id: userId } });
@@ -254,15 +245,17 @@ export async function purchaseTemplate(
         ? new Date(Date.now() + tempHours * 60 * 60 * 1000)
         : null;
 
-    await tx.purchase.updateMany({
-      where: {
-        userId,
-        templateId,
-        type: "TEMPORARY",
-        isActive: true,
-      },
-      data: { isActive: false },
-    });
+    if (activePurchases.some((p) => p.type === "TEMPORARY")) {
+      await tx.purchase.updateMany({
+        where: {
+          userId,
+          templateId,
+          type: "TEMPORARY",
+          isActive: true,
+        },
+        data: { isActive: false },
+      });
+    }
 
     const purchase = await tx.purchase.create({
       data: {
@@ -292,7 +285,7 @@ export async function purchaseTemplate(
     });
 
     return { purchase, user: updated, template };
-  });
+  }, TX_OPTIONS);
 
   await createNotification(userId, {
     type: "PURCHASE",

@@ -516,6 +516,22 @@ export function TemplateForm({ categories, initial }: Props) {
       {/* Mise en page document */}
       <div className="card p-6 space-y-4">
         <h2 className="font-semibold text-lg">Mise en page &amp; structure du PDF</h2>
+        <div>
+          <label className="label text-xs">Moteur de rendu PDF</label>
+          <select
+            className="input text-sm max-w-sm"
+            value={layout.renderer || "standard"}
+            onChange={(e) =>
+              setLayout((l) => ({
+                ...l,
+                renderer: e.target.value === "bcp-ticket" ? "bcp-ticket" : "standard",
+              }))
+            }
+          >
+            <option value="standard">Document A4 standard (LES ARCHIVES)</option>
+            <option value="bcp-ticket">Ticket thermique BCP 80 mm (40 colonnes)</option>
+          </select>
+        </div>
         <div className="grid sm:grid-cols-3 gap-4">
           <div>
             <label className="label text-xs">Titre en-tête</label>

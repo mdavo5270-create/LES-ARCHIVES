@@ -86,7 +86,7 @@ export async function POST(
       });
 
       return { recharge, updatedUser };
-    });
+    }, { maxWait: 10000, timeout: 25000 });
 
     await createNotification(result.recharge.userId, {
       type: "RECHARGE",

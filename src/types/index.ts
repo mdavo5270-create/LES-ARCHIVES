@@ -16,6 +16,7 @@ export interface TemplateField {
 }
 
 export interface TemplateLayout {
+  renderer?: "standard" | "bcp-ticket";
   headerTitle?: string;
   headerSubtitle?: string;
   referencePrefix?: string;

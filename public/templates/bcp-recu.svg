@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+  <rect width="640" height="400" fill="#e4e1db"/>
+  <rect x="0" y="0" width="640" height="8" fill="#14315c"/>
+  <g filter="drop-shadow(0 14px 28px rgba(22,22,22,0.16))">
+    <path d="M165 24 H475 V366 L460 356 L445 366 L430 356 L415 366 L400 356 L385 366 L370 356 L355 366 L340 356 L325 366 L310 356 L295 366 L280 356 L265 366 L250 356 L235 366 L220 356 L205 366 L190 356 L175 366 L165 360 Z" fill="#f7f6f2"/>
+  </g>
+  <g font-family="Courier New, Courier, monospace" font-size="11.5" fill="#161616">
+    <text x="456" y="48" text-anchor="end" font-weight="700" fill="#14315c">BCP</text>
+    <text x="184" y="65">PARA MAYOR INFORMACION:</text>
+    <text x="184" y="80">CONSULTA POR TELEFONO: (01)311-9898</text>
+    <text x="184" y="95">VISITE POR INTERNET: WWW.VIABCP.COM</text>
+
+    <text x="184" y="124">FECHA: 27/11/26  HORA: 12:10:13  C194504</text>
+    <text x="184" y="139">OPE.: 3092       TARJETA: 455788++++++8208</text>
+
+    <text x="184" y="168">TRANSFERENCIA O/CTA ---*</text>
+    <text x="184" y="183">CTA. AHORROS S/ NRO:      19415039827043</text>
+    <text x="184" y="198">CTA. AHORROS S/ NRO:      19470246384041</text>
+    <text x="275" y="213">S/</text>
+    <text x="456" y="213" text-anchor="end" font-weight="700">1,000.00</text>
+    <text x="184" y="228">CLIENTE: ALCANTARA ZEGARRA JOSE LUIS</text>
+
+    <text x="184" y="257">TRANSACCION VISA CHIP</text>
+    <text x="184" y="272">000031010</text>
+    <text x="184" y="287">ARQC 339510366B6BFA17</text>
+
+    <text x="184" y="316" fill="#5c615c">----------------------------------------</text>
+    <text x="184" y="331" font-weight="700">RED DE CAJEROS AUTOMATICOS BCP</text>
+  </g>
+</svg>
