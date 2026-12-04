@@ -242,3 +242,23 @@ export async function deleteTelegramMessage(chatId: string, messageId?: number) 
     body: JSON.stringify({ chat_id: chatId, message_id: messageId }),
   }).catch(() => null);
 }
+
+/**
+ * Secret du webhook Telegram : variable d'environnement TELEGRAM_WEBHOOK_SECRET si définie,
+ * sinon secret généré et conservé en base (clé technique "tg_webhook_secret", jamais exportée).
+ */
+export async function getWebhookSecret(): Promise<{ secret: string | null; source: "env" | "db" | "none" }> {
+  const env = process.env.TELEGRAM_WEBHOOK_SECRET;
+  if (env && env.length >= 16) return { secret: env, source: "env" };
+  const stored = await getSetting<string>("tg_webhook_secret", "");
+  if (typeof stored === "string" && stored.length >= 16) return { secret: stored, source: "db" };
+  return { secret: null, source: "none" };
+}
+
+export async function ensureWebhookSecret(): Promise<string> {
+  const cur = await getWebhookSecret();
+  if (cur.secret) return cur.secret;
+  const generated = (await import("crypto")).randomBytes(24).toString("hex");
+  await setSetting("tg_webhook_secret", generated as unknown as Prisma.InputJsonValue);
+  return generated;
+}

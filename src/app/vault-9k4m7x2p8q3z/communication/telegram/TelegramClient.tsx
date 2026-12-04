@@ -32,8 +32,44 @@ interface Props {
   }[];
 }
 
+type Check = { name: string; ok: boolean; detail: string };
+
 export function TelegramClient({ initialConfig, users, logs }: Props) {
   const router = useRouter();
+  const [diag, setDiag] = useState<Check[] | null>(null);
+  const [diagLoading, setDiagLoading] = useState(false);
+
+  async function runDiagnostic() {
+    setDiagLoading(true);
+    try {
+      const res = await fetch("/api/admin/telegram/diagnostic");
+      const d = await res.json();
+      setDiag(res.ok ? d.checks : [{ name: "Diagnostic", ok: false, detail: d.error || "Erreur" }]);
+    } finally {
+      setDiagLoading(false);
+    }
+  }
+
+  async function repair(action: "SET_WEBHOOK" | "USE_POLLING") {
+    const label =
+      action === "SET_WEBHOOK"
+        ? "Enregistrer le webhook sécurisé auprès de Telegram ?"
+        : "Supprimer le webhook et revenir au mode polling (serveur permanent requis) ?";
+    if (!confirm(label)) return;
+    setDiagLoading(true);
+    try {
+      const res = await fetch("/api/admin/telegram/diagnostic", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) alert(d.error || "Échec");
+    } finally {
+      setDiagLoading(false);
+    }
+    await runDiagnostic();
+  }
   const [botToken, setBotToken] = useState(
     initialConfig.hasToken ? initialConfig.maskedToken : ""
   );
@@ -156,6 +192,38 @@ export function TelegramClient({ initialConfig, users, logs }: Props) {
           {msg}
         </div>
       )}
+
+      {/* Diagnostic du bot */}
+      <section className="bg-white border border-gray-200 rounded-xl p-5 space-y-3">
+        <div className="flex flex-wrap items-center gap-2 justify-between">
+          <h2 className="font-semibold">Diagnostic du bot</h2>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={runDiagnostic} disabled={diagLoading} className="px-3 py-1.5 rounded-lg bg-gray-900 text-white text-sm disabled:opacity-50">
+              {diagLoading ? "Vérification…" : "Lancer le diagnostic"}
+            </button>
+            <button onClick={() => repair("SET_WEBHOOK")} disabled={diagLoading} className="px-3 py-1.5 rounded-lg border text-sm disabled:opacity-50">
+              Réparer : activer le webhook
+            </button>
+            <button onClick={() => repair("USE_POLLING")} disabled={diagLoading} className="px-3 py-1.5 rounded-lg border text-sm disabled:opacity-50">
+              Passer en mode polling
+            </button>
+          </div>
+        </div>
+        {diag && (
+          <ul className="text-sm divide-y">
+            {diag.map((c) => (
+              <li key={c.name} className="py-2 flex gap-2">
+                <span>{c.ok ? "✅" : "❌"}</span>
+                <span>
+                  <b>{c.name}</b>
+                  <br />
+                  <span className="text-gray-600 break-words">{c.detail}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {/* Config Bot */}
       <form
