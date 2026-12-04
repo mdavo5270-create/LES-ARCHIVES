@@ -15,9 +15,9 @@ export async function rateLimit(
   const since = new Date(Date.now() - windowMs);
   try {
     return await prisma.$transaction(async (tx) => {
-      // Serialize attempts for this exact scope and subject so concurrent requests cannot
-      // all pass the count check before any of them records its use.
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${action}), hashtext(${subject}))`;
+      // pg_advisory_xact_lock returns void. $queryRaw cannot deserialize void
+      // (Prisma + pooler) and was failing every login/register/recharge on the user bot.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${action}), hashtext(${subject}))`;
       const count = await tx.auditLog.count({
         where: { action, ip: subject, createdAt: { gte: since } },
       });
