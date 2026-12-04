@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { after, NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { enqueueTelegramUpdate, processPendingTelegramUpdates } from "@/lib/telegram-queue";
 
@@ -28,9 +28,13 @@ export async function POST(req: NextRequest) {
   if (!update.success) return NextResponse.json({ error: "Mise à jour invalide" }, { status: 400 });
 
   await enqueueTelegramUpdate(update.data as Parameters<typeof enqueueTelegramUpdate>[0]);
-  after(() => processPendingTelegramUpdates(1).catch((error) => {
-    console.error("[Telegram Queue] deferred processing failed:", error);
-  }));
+  // Traiter dans la requête. after() était coupé sur Vercel : les messages restaient PENDING
+  // et le bot utilisateur ne répondait plus.
+  try {
+    await processPendingTelegramUpdates(8);
+  } catch (error) {
+    console.error("[Telegram Queue] processing failed:", error);
+  }
 
   return NextResponse.json({ ok: true }, { status: 200 });
 }
