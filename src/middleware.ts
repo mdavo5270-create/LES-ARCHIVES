@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { jwtVerify, SignJWT } from "jose";
 import { getJwtKey, JWT_AUDIENCE } from "@/lib/jwt-secret";
 import { getClientIp } from "@/lib/client-ip";
+import { getEffectiveAdminIpsEdge } from "@/lib/admin-ips";
 
 const ADMIN_BASE = "/vault-9k4m7x2p8q3z";
 const ADMIN_API = "/api/admin";
@@ -11,13 +12,10 @@ const ADMIN_ABSOLUTE_MS = 8 * 60 * 60 * 1000;
 const ADMIN_COOKIE = "archives_admin_session";
 const USER_COOKIE = "archives_session";
 
-// Routes d'authentification admin accessibles sans session (le contrôle d'IP s'applique quand même)
 const ADMIN_API_PUBLIC = [`${ADMIN_API}/auth/login`, `${ADMIN_API}/auth/recover`, `${ADMIN_API}/auth/logout`];
 
-function ipAllowed(request: NextRequest): boolean {
-  const allowedIpsRaw = process.env.ADMIN_ALLOWED_IPS?.trim();
-  if (!allowedIpsRaw) return process.env.NODE_ENV !== "production";
-  const allowed = allowedIpsRaw.split(",").map((s) => s.trim()).filter(Boolean);
+async function ipAllowed(request: NextRequest): Promise<boolean> {
+  const allowed = await getEffectiveAdminIpsEdge();
   if (allowed.length === 0) return process.env.NODE_ENV !== "production";
   const ip = getClientIp(request.headers);
   return ip !== "unknown" && allowed.includes(ip);
@@ -33,7 +31,6 @@ type AdminClaims = {
   tv?: number;
 };
 
-/** Vérifie le cookie admin ; retourne les claims ou null (jeton absent, invalide, expiré ou inactif). */
 async function readAdmin(request: NextRequest): Promise<AdminClaims | null> {
   const token = request.cookies.get(ADMIN_COOKIE)?.value;
   if (!token) return null;
@@ -53,7 +50,6 @@ async function readAdmin(request: NextRequest): Promise<AdminClaims | null> {
   }
 }
 
-/** Renouvelle l'activité SANS prolonger la durée absolue de la session. */
 async function refreshCookie(response: NextResponse, p: AdminClaims) {
   const remaining = Math.floor((ADMIN_ABSOLUTE_MS - (Date.now() - (p.sessionStart as number))) / 1000);
   const refreshed = await new SignJWT({
@@ -83,9 +79,8 @@ async function refreshCookie(response: NextResponse, p: AdminClaims) {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // --- API d'administration : contrôle d'IP + session valide (sauf routes d'authentification)
   if (pathname.startsWith(ADMIN_API)) {
-    if (!ipAllowed(request)) {
+    if (!(await ipAllowed(request))) {
       return NextResponse.json({ error: "Accès IP non autorisé" }, { status: 403 });
     }
     if (ADMIN_API_PUBLIC.includes(pathname)) return NextResponse.next();
@@ -94,15 +89,13 @@ export async function middleware(request: NextRequest) {
     if (!claims) {
       return NextResponse.json({ error: "Session expirée" }, { status: 401 });
     }
-    // Pas de renouvellement sur /auth/ping ici : la route s'en charge elle-même.
     const res = NextResponse.next();
     await refreshCookie(res, claims);
     return res;
   }
 
-  // --- Pages d'administration (URL secrète)
   if (pathname.startsWith(ADMIN_BASE)) {
-    if (!ipAllowed(request)) {
+    if (!(await ipAllowed(request))) {
       return new NextResponse("Accès IP non autorisé", { status: 403 });
     }
 
@@ -127,7 +120,6 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
-  // --- Espace utilisateur public
   if (pathname.startsWith("/mon-compte") || pathname.startsWith("/editeur")) {
     const token = request.cookies.get(USER_COOKIE)?.value;
     if (!token) {
