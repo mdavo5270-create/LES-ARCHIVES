@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { jwtVerify, SignJWT } from "jose";
 import { getJwtKey, JWT_AUDIENCE } from "@/lib/jwt-secret";
 import { getClientIp } from "@/lib/client-ip";
-import { getEffectiveAdminIpsEdge } from "@/lib/admin-ips";
+import { getEffectiveAdminIpsEdge } from "@/lib/admin-ips-edge";
 
 const ADMIN_BASE = "/vault-9k4m7x2p8q3z";
 const ADMIN_API = "/api/admin";
