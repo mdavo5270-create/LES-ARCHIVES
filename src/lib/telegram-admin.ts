@@ -18,23 +18,71 @@ async function rememberAdminMessageId(chatId: string, messageId: number) {
 }
 
 export async function deleteAdminTelegramMessage(chatId: string, messageId?: number) {
-  if (!messageId) return;
+  if (!messageId) return false;
   const token = getAdminBotToken();
-  if (!token) return;
-  await fetch(`https://api.telegram.org/bot${token}/deleteMessage`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, message_id: messageId }),
-  }).catch(() => null);
+  if (!token) return false;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/deleteMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, message_id: messageId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return Boolean(res.ok && data.ok);
+  } catch {
+    return false;
+  }
 }
 
-/** Supprime les messages récents du bot admin dans ce chat. */
+/**
+ * Efface l'historique du chat privé bot↔admin en remontant depuis fromMessageId.
+ * En chat privé, le bot peut supprimer les messages (bot + utilisateur).
+ */
+export async function purgeAdminChatHistory(
+  chatId: string,
+  fromMessageId: number,
+  count = 200
+): Promise<number> {
+  const token = getAdminBotToken();
+  if (!token || !fromMessageId || fromMessageId < 1) return 0;
+
+  const ids: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const id = fromMessageId - i;
+    if (id > 0) ids.push(id);
+  }
+
+  let deleted = 0;
+  for (let i = 0; i < ids.length; i += 100) {
+    const batch = ids.slice(i, i + 100);
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${token}/deleteMessages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: chatId, message_ids: batch }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        deleted += batch.length;
+        continue;
+      }
+    } catch {
+      // fallback
+    }
+    for (const messageId of batch) {
+      if (await deleteAdminTelegramMessage(chatId, messageId)) deleted += 1;
+    }
+  }
+
+  await setSetting(ADMIN_MSG_KEY(chatId), []).catch(() => null);
+  return deleted;
+}
+
 export async function cleanAdminBotChatMessages(chatId: string): Promise<number> {
   const ids = await getSetting<number[]>(ADMIN_MSG_KEY(chatId), []);
   let deleted = 0;
   for (const messageId of ids) {
-    await deleteAdminTelegramMessage(chatId, messageId);
-    deleted += 1;
+    if (await deleteAdminTelegramMessage(chatId, messageId)) deleted += 1;
   }
   await setSetting(ADMIN_MSG_KEY(chatId), []);
   return deleted;
@@ -73,7 +121,6 @@ export async function sendAdminTelegramMessage(params: {
   }
 }
 
-/** Diffuse un message à tous les admins liés au bot admin. */
 export async function notifyAllAdmins(message: string) {
   const admins = await prisma.user.findMany({
     where: {
