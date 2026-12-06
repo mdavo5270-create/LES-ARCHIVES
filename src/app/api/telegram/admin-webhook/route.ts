@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { after, NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { handleAdminTelegramUpdate } from "@/lib/telegram-admin-handler";
 
@@ -30,12 +30,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Mise à jour invalide" }, { status: 400 });
   }
 
-  // Traitement différé pour répondre vite à Telegram
-  after(() =>
-    handleAdminTelegramUpdate(update.data as Parameters<typeof handleAdminTelegramUpdate>[0]).catch(
-      (error) => console.error("[Admin Telegram]", error)
-    )
-  );
+  // Traitement synchrone (comme le bot user) : after() est parfois coupé sur Vercel
+  try {
+    await handleAdminTelegramUpdate(
+      update.data as Parameters<typeof handleAdminTelegramUpdate>[0]
+    );
+  } catch (error) {
+    console.error("[Admin Telegram]", error);
+  }
 
   return NextResponse.json({ ok: true }, { status: 200 });
 }
