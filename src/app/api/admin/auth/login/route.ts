@@ -1,21 +1,101 @@
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
 import { z } from "zod";
 import { createAdminSession, verifyPassword } from "@/lib/auth";
 import { verifyTotpCode } from "@/lib/totp";
 import { decryptSecret } from "@/lib/secret-box";
 import { getClientIp } from "@/lib/client-ip";
 import { prisma } from "@/lib/prisma";
+import { getSetting, setSetting } from "@/lib/settings";
+import { sendAdminTelegramMessage } from "@/lib/telegram-admin";
 
 const schema = z.object({
   identifier: z.string().min(4).max(30),
   password: z.string().min(6).max(120),
   totpCode: z.string().optional(),
+  telegramOtp: z.string().optional(),
 });
 
 const MAX_ATTEMPTS = 5;
 const WINDOW_MS = 15 * 60 * 1000;
+const MAX_ATTEMPTS_PER_ACCOUNT = 15;
+const OTP_TTL_MS = 5 * 60 * 1000;
 
-const MAX_ATTEMPTS_PER_ACCOUNT = 15; // seuil plus haut que par IP : évite qu'un tiers verrouille un admin en 5 essais
+type StoredOtp = {
+  hash: string;
+  exp: number;
+  attempts: number;
+};
+
+function otpKey(userId: string) {
+  return `admin_login_otp:${userId}`;
+}
+
+function hashOtp(userId: string, code: string) {
+  return crypto.createHash("sha256").update(`${userId}:${code}`).digest("hex");
+}
+
+async function issueTelegramOtp(userId: string, chatId: string, identifier: string) {
+  const code = String(crypto.randomInt(100000, 999999));
+  const stored: StoredOtp = {
+    hash: hashOtp(userId, code),
+    exp: Date.now() + OTP_TTL_MS,
+    attempts: 0,
+  };
+  await setSetting(
+    otpKey(userId),
+    stored as unknown as import("@prisma/client").Prisma.InputJsonValue
+  );
+  const send = await sendAdminTelegramMessage({
+    chatId,
+    message: [
+      "🔐 <b>Code de connexion admin</b>",
+      "",
+      `Compte : <code>${identifier}</code>`,
+      `Code : <code>${code}</code>`,
+      "",
+      "Valide <b>5 minutes</b>. Ne le partage avec personne.",
+      "Si tu n'as pas demandé de connexion, ignore ce message.",
+    ].join("\n"),
+  });
+  return send.ok;
+}
+
+async function verifyTelegramOtp(
+  userId: string,
+  code: string
+): Promise<{ ok: boolean; error?: string }> {
+  const clean = code.replace(/\s+/g, "").trim();
+  if (!/^\d{6}$/.test(clean)) return { ok: false, error: "Code invalide (6 chiffres)." };
+  const stored = await getSetting<StoredOtp | null>(otpKey(userId), null);
+  if (!stored || !stored.hash || !stored.exp) {
+    return { ok: false, error: "Aucun code en cours. Recommence la connexion." };
+  }
+  if (Date.now() > stored.exp) {
+    await prisma.setting.deleteMany({ where: { key: otpKey(userId) } });
+    return { ok: false, error: "Code expiré. Recommence la connexion." };
+  }
+  if ((stored.attempts || 0) >= 5) {
+    return { ok: false, error: "Trop d'essais sur ce code. Recommence la connexion." };
+  }
+  const expected = stored.hash;
+  const got = hashOtp(userId, clean);
+  const match =
+    expected.length === got.length &&
+    crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(got));
+  if (!match) {
+    await setSetting(
+      otpKey(userId),
+      {
+        ...stored,
+        attempts: (stored.attempts || 0) + 1,
+      } as unknown as import("@prisma/client").Prisma.InputJsonValue
+    );
+    return { ok: false, error: "Code Telegram incorrect." };
+  }
+  await prisma.setting.deleteMany({ where: { key: otpKey(userId) } });
+  return { ok: true };
+}
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req.headers);
@@ -103,12 +183,59 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (user.twoFactorEnabled && user.twoFactorSecret) {
+    const tgChat = user.telegramAdminChatId?.trim();
+    if (tgChat) {
+      const otp = (data.telegramOtp || data.totpCode || "").trim();
+      if (!otp) {
+        const sent = await issueTelegramOtp(user.id, tgChat, user.identifier);
+        if (!sent) {
+          return NextResponse.json(
+            {
+              error:
+                "Impossible d'envoyer le code sur Telegram. Vérifie le bot admin et le lien /login.",
+            },
+            { status: 503 }
+          );
+        }
+        return NextResponse.json({
+          requiresTelegramOtp: true,
+          requiresTwoFactor: true,
+          method: "telegram",
+          message:
+            "Un code à 6 chiffres a été envoyé sur ton Telegram (bot admin). Saisis-le ci-dessous.",
+        });
+      }
+      const check = await verifyTelegramOtp(user.id, otp);
+      if (!check.ok) {
+        await prisma.adminLoginLog.create({
+          data: {
+            userId: user.id,
+            identifier,
+            ip,
+            userAgent,
+            success: false,
+            reason: "INVALID_TELEGRAM_OTP",
+          },
+        });
+        return NextResponse.json(
+          {
+            error: check.error || "Code Telegram invalide.",
+            requiresTelegramOtp: true,
+            requiresTwoFactor: true,
+            method: "telegram",
+          },
+          { status: 401 }
+        );
+      }
+    } else if (user.twoFactorEnabled && user.twoFactorSecret) {
       if (!data.totpCode) {
-        return NextResponse.json({ requiresTwoFactor: true });
+        return NextResponse.json({
+          requiresTwoFactor: true,
+          method: "totp",
+          message: "Saisis le code de ton application Authenticator.",
+        });
       }
       const step = verifyTotpCode(decryptSecret(user.twoFactorSecret), data.totpCode);
-      // Rejeu interdit : un pas TOTP déjà consommé est refusé.
       const ok2fa = step !== null && step > (user.lastTotpStep ?? 0);
       if (!ok2fa) {
         await prisma.adminLoginLog.create({
@@ -122,21 +249,24 @@ export async function POST(req: NextRequest) {
           },
         });
         return NextResponse.json(
-          { error: "Code d'authentification à deux facteurs invalide.", requiresTwoFactor: true },
+          {
+            error: "Code d'authentification à deux facteurs invalide.",
+            requiresTwoFactor: true,
+            method: "totp",
+          },
           { status: 401 }
         );
       }
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { lastTotpStep: step },
+      });
     }
 
     await Promise.all([
       prisma.user.update({
         where: { id: user.id },
-        data: {
-          lastLoginAt: new Date(),
-          ...(user.twoFactorEnabled && user.twoFactorSecret
-            ? { lastTotpStep: verifyTotpCode(decryptSecret(user.twoFactorSecret), data.totpCode ?? "") ?? undefined }
-            : {}),
-        },
+        data: { lastLoginAt: new Date() },
       }),
       prisma.adminLoginLog.create({
         data: {
