@@ -155,20 +155,19 @@ export async function sendTelegramDocument(params: {
   }
 }
 
-export async function answerCallbackQuery(params: {
-  callbackQueryId: string;
-  text?: string;
-  showAlert?: boolean;
-}) {
+export async function answerCallbackQuery(
+  params: string | { callbackQueryId: string; text?: string; showAlert?: boolean }
+) {
   const cfg = await getTelegramConfig();
   if (!cfg.botToken) return;
+  const p = typeof params === "string" ? { callbackQueryId: params } : params;
   await fetch(`https://api.telegram.org/bot${cfg.botToken}/answerCallbackQuery`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      callback_query_id: params.callbackQueryId,
-      text: params.text,
-      show_alert: params.showAlert,
+      callback_query_id: p.callbackQueryId,
+      text: p.text,
+      show_alert: p.showAlert,
     }),
   }).catch(() => null);
 }
@@ -229,5 +228,42 @@ export async function cleanBotChatMessages(chatId: string): Promise<number> {
     deleted += 1;
   }
   await setSetting(BOT_MSG_KEY(chatId), []);
+  return deleted;
+}
+
+export async function purgeUserChatHistory(
+  chatId: string,
+  fromMessageId: number,
+  count = 200
+): Promise<number> {
+  const cfg = await getTelegramConfig();
+  if (!cfg.botToken || fromMessageId < 1) return 0;
+  const ids: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const id = fromMessageId - i;
+    if (id > 0) ids.push(id);
+  }
+  let deleted = 0;
+  for (let i = 0; i < ids.length; i += 100) {
+    const batch = ids.slice(i, i + 100);
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${cfg.botToken}/deleteMessages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: chatId, message_ids: batch }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        deleted += batch.length;
+        continue;
+      }
+    } catch {
+      // fallback
+    }
+    for (const mid of batch) {
+      await deleteTelegramMessage(chatId, mid);
+      deleted += 1;
+    }
+  }
   return deleted;
 }
