@@ -139,7 +139,7 @@ export async function sendTelegramDocument(params: {
   try {
     const form = new FormData();
     form.append("chat_id", params.chatId);
-    form.append("document", new Blob([params.buffer]), params.filename);
+    form.append("document", new Blob([new Uint8Array(params.buffer)]), params.filename);
     if (params.caption) form.append("caption", params.caption);
     const res = await fetch(`https://api.telegram.org/bot${cfg.botToken}/sendDocument`, {
       method: "POST",
