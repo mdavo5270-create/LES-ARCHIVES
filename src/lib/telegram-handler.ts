@@ -1227,7 +1227,14 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
     return;
   }
 
-  const text = typeof message?.text === "string" ? message.text.trim() : "";
+  const rawText = typeof message?.text === "string" ? message.text.trim() : "";
+  const text = rawText.startsWith("/")
+    ? (() => {
+        const parts = rawText.split(/\s+/);
+        const cmd = parts[0].split("@")[0].toLowerCase();
+        return [cmd, ...parts.slice(1)].join(" ");
+      })()
+    : rawText;
 
   if (text === "/annuler") {
     await setState(chatId, null);
@@ -1396,7 +1403,45 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       chatId,
       userId: linkedUser?.id,
       message:
-        "<b>Aide LES ARCHIVES</b>\n/menu — Ouvrir le menu complet\n/connexion — Se connecter (ID + mot de passe)\n/recharger — Recharger vos crédits\n/catalogue — Parcourir les templates\n/solde — Voir votre solde\n/documents — Télécharger vos PDF\n/support — Contacter le support\n/stop / /activer — Gérer les notifications",
+        "<b>Aide LES ARCHIVES</b>\n/menu — Menu\n/connexion — Se connecter\n/compte — Mon profil\n/solde — Solde\n/historique — Transactions\n/recharger — Recharger\n/catalogue — Catalogue\n/favoris — Favoris\n/templates — Mes accès\n/documents — Mes PDF\n/support — Support\n/site — Lien du site\n/stop / /activer — Notifications\n/annuler — Annuler la saisie",
+    });
+    return;
+  }
+
+  if (text === "/compte" || text === "/profil") {
+    if (!linkedUser) {
+      await sendMainMenu(chatId);
+    } else {
+      await sendTelegramMessage({
+        chatId,
+        userId: linkedUser.id,
+        message:
+          `<b>Mon compte</b>\nIdentifiant : <code>${linkedUser.identifier}</code>\nNom : ${linkedUser.firstName} ${linkedUser.lastName}\nTéléphone : <code>${linkedUser.phone}</code>\nSolde : <b>${linkedUser.credits}</b> crédits\nStatut : ${linkedUser.isBlocked ? "bloqué" : "actif"}\nNotifications : ${linkedUser.telegramEnabled ? "activées" : "coupées"}`,
+      });
+    }
+    return;
+  }
+  if (text === "/favoris") {
+    if (!linkedUser) await sendMainMenu(chatId);
+    else await showFavorites(chatId, linkedUser.id);
+    return;
+  }
+  if (text === "/historique") {
+    if (!linkedUser) await sendMainMenu(chatId);
+    else await showHistory(chatId, linkedUser.id);
+    return;
+  }
+  if (text === "/templates" || text === "/mes-templates" || text === "/acces") {
+    if (!linkedUser) await sendMainMenu(chatId);
+    else await showMyTemplates(chatId, linkedUser.id);
+    return;
+  }
+  if (text === "/site" || text === "/lien") {
+    await sendTelegramMessage({
+      chatId,
+      userId: linkedUser?.id,
+      message:
+        "Site : https://les-archives.vercel.app\nConnexion : https://les-archives.vercel.app/connexion\nCatalogue : https://les-archives.vercel.app/templates",
     });
     return;
   }

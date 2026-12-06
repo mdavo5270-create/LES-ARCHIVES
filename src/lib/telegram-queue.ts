@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { decryptSecret, encryptSecret } from "./secret-box";
 import { processTelegramUpdate, type TelegramUpdate } from "./telegram-handler";
+import { sendTelegramMessage } from "./telegram";
 
 const MAX_ATTEMPTS = 5;
 const STALE_CLAIM_MS = 10 * 60 * 1000;
@@ -84,6 +85,19 @@ export async function processPendingTelegramUpdates(limit = 5) {
         },
       });
       console.error(`[Telegram Queue] update ${row.updateId} failed:`, message);
+      try {
+        const failed = JSON.parse(decryptSecret(row.payload)) as TelegramUpdate;
+        const failedChat =
+          failed.message?.chat?.id ?? failed.callback_query?.message?.chat?.id;
+        if (failedChat != null) {
+          await sendTelegramMessage({
+            chatId: String(failedChat),
+            message: "Une erreur interne a empêché la réponse. Réessayez /menu.",
+          });
+        }
+      } catch {
+        // ne pas masquer l'erreur d'origine
+      }
     }
   }
 

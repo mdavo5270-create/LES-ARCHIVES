@@ -4,6 +4,7 @@ import { escapeHtml } from "./html";
 import { sendAdminTelegramMessage, getAdminBotUsername } from "./telegram-admin";
 import { addAdminIp, listAdminIps, removeAdminIp } from "./admin-ips";
 import { createNotification } from "./notifications";
+import { handleAdminOps } from "./telegram-admin-ops";
 
 type TgUpdate = {
   update_id?: number;
@@ -40,6 +41,15 @@ function helpText(): string {
     "/ip add &lt;x.x.x.x&gt; — autoriser une IP",
     "/ip remove &lt;x.x.x.x&gt; — retirer une IP (hors env Vercel)",
     "/whoami — compte lié",
+    "/users [recherche] — comptes",
+    "/user ID — fiche",
+    "/bloquer ID — /debloquer ID",
+    "/credit ID montant motif",
+    "/debit ID montant motif",
+    "/templates — catalogue publié",
+    "/health — santé du site",
+    "/db ping | counts | user ID",
+    "/deploy — production (list / redeploy si token)",
   ].join("\n");
 }
 
@@ -63,7 +73,14 @@ export async function handleAdminTelegramUpdate(update: TgUpdate): Promise<void>
   const chatIdNum = msg?.chat?.id ?? update.callback_query?.message?.chat?.id;
   if (chatIdNum == null) return;
   const chatId = String(chatIdNum);
-  const text = (msg?.text || "").trim();
+  const rawText = (msg?.text || "").trim();
+  const text = rawText.startsWith("/")
+    ? (() => {
+        const parts = rawText.split(/\s+/);
+        const cmd = parts[0].split("@")[0].toLowerCase();
+        return [cmd, ...parts.slice(1)].join(" ");
+      })()
+    : rawText;
 
   if (!text && !update.callback_query) return;
 
@@ -452,6 +469,8 @@ export async function handleAdminTelegramUpdate(update: TgUpdate): Promise<void>
     await reply(chatId, "Usage : /ip list | /ip add x.x.x.x | /ip remove x.x.x.x");
     return;
   }
+
+  if (await handleAdminOps({ chatId, admin, text })) return;
 
   await reply(chatId, `Commande inconnue. /menu`);
 }
