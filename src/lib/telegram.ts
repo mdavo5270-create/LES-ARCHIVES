@@ -21,81 +21,28 @@ export const DEFAULT_TELEGRAM_CONFIG: TelegramConfig = {
   autoNotifySupport: true,
 };
 
-const TELEGRAM_CONFIG_TTL_MS = 60_000;
-type TelegramConfigCache = {
-  value?: TelegramConfig;
-  expiresAt: number;
-  pending?: Promise<TelegramConfig>;
-  generation: number;
-};
-const globalForTelegram = globalThis as unknown as {
-  __lesArchivesTelegramConfigCache?: TelegramConfigCache;
-};
-
-function getConfigCache(): TelegramConfigCache {
-  const cache = (globalForTelegram.__lesArchivesTelegramConfigCache ??= {
-    expiresAt: 0,
-    generation: 0,
-  });
-  cache.generation ??= 0;
-  return cache;
-}
-
 export async function getTelegramConfig(): Promise<TelegramConfig> {
-  const cache = getConfigCache();
-  if (cache.value && cache.expiresAt > Date.now()) return cache.value;
-  if (cache.pending) return cache.pending;
-
-  const generation = cache.generation;
-  const pending = (async () => {
-    const saved = await getSetting<Partial<TelegramConfig>>("telegram_config", {});
-    const value: TelegramConfig = {
-      botToken: saved.botToken || process.env.TELEGRAM_BOT_TOKEN || "",
-      botUsername: saved.botUsername || process.env.TELEGRAM_BOT_USERNAME || "",
-      enabled: saved.enabled ?? Boolean(process.env.TELEGRAM_BOT_TOKEN),
-      autoNotifyRecharge: saved.autoNotifyRecharge !== false,
-      autoNotifyPurchase: saved.autoNotifyPurchase !== false,
-      autoNotifySupport: saved.autoNotifySupport !== false,
-    };
-    if (cache.generation === generation) {
-      cache.value = value;
-      cache.expiresAt = Date.now() + TELEGRAM_CONFIG_TTL_MS;
-    }
-    return value;
-  })();
-  cache.pending = pending;
-
-  try {
-    return await pending;
-  } finally {
-    if (cache.pending === pending) cache.pending = undefined;
-  }
-}
-
-export async function saveTelegramConfig(cfg: TelegramConfig) {
-  const saved = await setSetting("telegram_config", cfg as unknown as Prisma.InputJsonValue);
-  const cache = getConfigCache();
-  cache.generation += 1;
-  cache.value = cfg;
-  cache.expiresAt = Date.now() + TELEGRAM_CONFIG_TTL_MS;
-  cache.pending = undefined;
-  return saved;
+  const envToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
+  const envUser = process.env.TELEGRAM_BOT_USERNAME?.trim() || "";
+  const saved = await getSetting<Partial<TelegramConfig>>("telegram_config", {});
+  return {
+    ...DEFAULT_TELEGRAM_CONFIG,
+    ...saved,
+    botToken: envToken || saved.botToken || "",
+    botUsername: envUser || saved.botUsername || "",
+    enabled: Boolean(envToken || saved.enabled),
+  };
 }
 
 function writeTelegramLog(data: Prisma.TelegramLogCreateInput) {
-  const write = () =>
-    prisma.telegramLog.create({ data }).then(() => undefined).catch((error) => {
+  after(() => {
+    prisma.telegramLog.create({ data }).catch((error) => {
       console.error("[TelegramLog] write failed:", error);
     });
-  try {
-    after(write);
-  } catch {
-    // Poller and local background jobs may call this outside a request context.
-    void write();
-  }
+  });
 }
 
-export function maskToken(token: string): string {
+export function maskTelegramToken(token: string): string {
   if (!token) return "";
   if (token.length <= 10) return "••••••••";
   return `${token.slice(0, 6)}••••••••${token.slice(-4)}`;
@@ -107,7 +54,7 @@ export async function sendTelegramMessage(params: {
   userId?: string;
   sentById?: string;
   replyMarkup?: Record<string, unknown>;
-}): Promise<{ ok: boolean; error?: string }> {
+}): Promise<{ ok: boolean; error?: string; messageId?: number }> {
   const cfg = await getTelegramConfig();
   if (!cfg.enabled || !cfg.botToken) {
     writeTelegramLog({
@@ -122,19 +69,16 @@ export async function sendTelegramMessage(params: {
   }
 
   try {
-    const res = await fetch(
-      `https://api.telegram.org/bot${cfg.botToken}/sendMessage`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: params.chatId,
-          text: params.message,
-          parse_mode: "HTML",
-          ...(params.replyMarkup ? { reply_markup: params.replyMarkup } : {}),
-        }),
-      }
-    );
+    const res = await fetch(`https://api.telegram.org/bot${cfg.botToken}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: params.chatId,
+        text: params.message,
+        parse_mode: "HTML",
+        ...(params.replyMarkup ? { reply_markup: params.replyMarkup } : {}),
+      }),
+    });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) {
       const errMsg = data.description || `HTTP ${res.status}`;
@@ -149,6 +93,10 @@ export async function sendTelegramMessage(params: {
       return { ok: false, error: errMsg };
     }
 
+    const messageId = typeof data.result?.message_id === "number" ? data.result.message_id : undefined;
+    if (messageId != null) {
+      await rememberBotMessageId(params.chatId, messageId).catch(() => null);
+    }
     writeTelegramLog({
       userId: params.userId,
       chatId: params.chatId,
@@ -156,7 +104,7 @@ export async function sendTelegramMessage(params: {
       status: "SENT",
       sentById: params.sentById,
     });
-    return { ok: true };
+    return { ok: true, messageId };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Erreur réseau Telegram";
     writeTelegramLog({
@@ -171,6 +119,36 @@ export async function sendTelegramMessage(params: {
   }
 }
 
+export async function answerCallbackQuery(params: {
+  callbackQueryId: string;
+  text?: string;
+  showAlert?: boolean;
+}) {
+  const cfg = await getTelegramConfig();
+  if (!cfg.botToken) return;
+  await fetch(`https://api.telegram.org/bot${cfg.botToken}/answerCallbackQuery`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      callback_query_id: params.callbackQueryId,
+      text: params.text,
+      show_alert: params.showAlert,
+    }),
+  }).catch(() => null);
+}
+
+export async function downloadTelegramFile(fileId: string): Promise<Buffer | null> {
+  const cfg = await getTelegramConfig();
+  if (!cfg.botToken) return null;
+  const metaRes = await fetch(`https://api.telegram.org/bot${cfg.botToken}/getFile?file_id=${fileId}`);
+  const meta = await metaRes.json().catch(() => ({}));
+  const path = meta?.result?.file_path;
+  if (!path) return null;
+  const fileRes = await fetch(`https://api.telegram.org/file/bot${cfg.botToken}/${path}`);
+  if (!fileRes.ok) return null;
+  return Buffer.from(await fileRes.arrayBuffer());
+}
+
 export async function sendTelegramDocument(params: {
   chatId: string;
   filename: string;
@@ -182,95 +160,33 @@ export async function sendTelegramDocument(params: {
   if (!cfg.enabled || !cfg.botToken) {
     return { ok: false, error: "Bot Telegram désactivé" };
   }
-
   try {
     const form = new FormData();
     form.append("chat_id", params.chatId);
+    form.append("document", new Blob([params.buffer]), params.filename);
     if (params.caption) form.append("caption", params.caption);
-    const blob = new Blob([new Uint8Array(params.buffer)], {
-      type: "application/pdf",
+    const res = await fetch(`https://api.telegram.org/bot${cfg.botToken}/sendDocument`, {
+      method: "POST",
+      body: form,
     });
-    form.append("document", blob, params.filename);
-
-    const res = await fetch(
-      `https://api.telegram.org/bot${cfg.botToken}/sendDocument`,
-      { method: "POST", body: form }
-    );
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) {
       return { ok: false, error: data.description || `HTTP ${res.status}` };
     }
-    writeTelegramLog({
-      userId: params.userId,
-      chatId: params.chatId,
-      message: `[PDF] ${params.filename}`,
-      status: "SENT",
-    });
     return { ok: true };
   } catch (err: unknown) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Erreur envoi PDF",
-    };
+    return { ok: false, error: err instanceof Error ? err.message : "Erreur réseau" };
   }
 }
 
-export async function answerCallbackQuery(
-  callbackQueryId: string,
-  text?: string
-) {
-  const cfg = await getTelegramConfig();
-  if (!cfg.botToken) return;
-  await fetch(
-    `https://api.telegram.org/bot${cfg.botToken}/answerCallbackQuery`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        callback_query_id: callbackQueryId,
-        ...(text ? { text } : {}),
-      }),
-    }
-  ).catch(() => null);
-}
-
-export async function downloadTelegramFile(
-  fileId: string
-): Promise<{ buffer: Buffer; filename: string } | null> {
-  const cfg = await getTelegramConfig();
-  if (!cfg.botToken) return null;
-
-  const metaRes = await fetch(
-    `https://api.telegram.org/bot${cfg.botToken}/getFile?file_id=${encodeURIComponent(fileId)}`,
-    { cache: "no-store" }
-  );
-  const meta = await metaRes.json().catch(() => null);
-  const filePath: string | undefined = meta?.result?.file_path;
-  if (!meta?.ok || !filePath) return null;
-
-  const fileRes = await fetch(
-    `https://api.telegram.org/file/bot${cfg.botToken}/${filePath}`,
-    { cache: "no-store" }
-  );
-  if (!fileRes.ok) return null;
-
-  const buffer = Buffer.from(await fileRes.arrayBuffer());
-  const filename = filePath.split("/").pop() || `telegram_${Date.now()}.bin`;
-  return { buffer, filename };
-}
-
-/**
- * Lie un chat Telegram à un compte en garantissant qu'un chat n'est lié qu'à UN seul compte
- * (évite l'affichage des données d'un autre compte lorsque plusieurs comptes partagent un chat).
- */
 export async function linkTelegramChat(
   userId: string,
   chatId: string,
-  extra: Prisma.UserUpdateInput = {}
+  extra?: { telegramEnabled?: boolean }
 ) {
   await prisma.$transaction([
     prisma.user.updateMany({
-      where: { telegramChatId: chatId, id: { not: userId } },
+      where: { telegramChatId: chatId, NOT: { id: userId } },
       data: { telegramChatId: null },
     }),
     prisma.user.update({
@@ -290,4 +206,30 @@ export async function deleteTelegramMessage(chatId: string, messageId?: number) 
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: chatId, message_id: messageId }),
   }).catch(() => null);
+}
+
+const BOT_MSG_KEY = (chatId: string) => `tg_bot_msgs:${chatId}`;
+
+async function rememberBotMessageId(chatId: string, messageId: number) {
+  const key = BOT_MSG_KEY(chatId);
+  const prev = await getSetting<number[]>(key, []);
+  const next = [...prev.filter((id) => id !== messageId), messageId].slice(-80);
+  await setSetting(key, next);
+}
+
+/** Supprime les messages récents envoyés par le bot dans ce chat + oublie les IDs. */
+export async function cleanBotChatMessages(chatId: string): Promise<number> {
+  const key = BOT_MSG_KEY(chatId);
+  const ids = await getSetting<number[]>(key, []);
+  let deleted = 0;
+  for (const messageId of ids) {
+    try {
+      await deleteTelegramMessage(chatId, messageId);
+      deleted += 1;
+    } catch {
+      // ignore
+    }
+  }
+  await setSetting(key, []);
+  return deleted;
 }
