@@ -10,25 +10,20 @@ type AdminUser = {
   role: string;
 };
 
-/** SUPER_ADMIN + ADMIN : tout */
 function isFullAdmin(admin: AdminUser) {
   return ["SUPER_ADMIN", "ADMIN"].includes(admin.adminRole || "ADMIN");
 }
-/** Finance : recharges, crédits, revenus */
 function canFinance(admin: AdminUser) {
   return ["SUPER_ADMIN", "ADMIN", "FINANCE_MANAGER"].includes(admin.adminRole || "ADMIN");
 }
-/** Support : tickets, lecture users, blocage soft */
 function canSupport(admin: AdminUser) {
   return ["SUPER_ADMIN", "ADMIN", "SUPPORT_AGENT", "FINANCE_MANAGER"].includes(
     admin.adminRole || "ADMIN"
   );
 }
-/** Contenu : templates, catégories, annonces */
 function canContent(admin: AdminUser) {
   return ["SUPER_ADMIN", "ADMIN", "CONTENT_MANAGER"].includes(admin.adminRole || "ADMIN");
 }
-/** Infra : deploy, IP, settings sensibles */
 function canInfra(admin: AdminUser) {
   return isFullAdmin(admin);
 }
@@ -100,7 +95,6 @@ export async function handleAdminOps(params: {
           { phone: { contains: q } },
           { firstName: { contains: q, mode: "insensitive" } },
           { lastName: { contains: q, mode: "insensitive" } },
-          { email: { contains: q, mode: "insensitive" } },
         ],
       },
       take: 12,
@@ -636,7 +630,7 @@ export async function handleAdminOps(params: {
     }
     await reply(
       chatId,
-      `<b>Déploiement</b>\nSite : ${escapeHtml(base)}\nHealth : ${escapeHtml(health.slice(0, 300))}\n${escapeHtml(deployLine)}\n\n/deploy list — 3 derniers (si VERCEL_TOKEN)\n/deploy redeploy — relance production`
+      `<b>Déploiement</b>\nSite : ${escapeHtml(base)}\nHealth : ${escapeHtml(health.slice(0, 300))}\n${escapeHtml(deployLine)}\n\n/deploy list · /deploy redeploy`
     );
     return true;
   }
