@@ -14,6 +14,8 @@ function AdminLoginForm() {
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [requires2FA, setRequires2FA] = useState(false);
+  const [mfaMethod, setMfaMethod] = useState<"telegram" | "totp" | null>(null);
+  const [mfaHint, setMfaHint] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -28,12 +30,23 @@ function AdminLoginForm() {
         body: JSON.stringify({
           identifier,
           password,
-          ...(requires2FA ? { totpCode } : {}),
+          ...(requires2FA
+            ? mfaMethod === "telegram"
+              ? { telegramOtp: totpCode }
+              : { totpCode }
+            : {}),
         }),
       });
       const data = await res.json();
-      if (data.requiresTwoFactor && !requires2FA) {
+      if ((data.requiresTelegramOtp || data.requiresTwoFactor) && !requires2FA) {
         setRequires2FA(true);
+        setMfaMethod(data.method === "totp" ? "totp" : "telegram");
+        setMfaHint(
+          data.message ||
+            (data.method === "totp"
+              ? "Saisis le code de ton application Authenticator."
+              : "Un code a été envoyé sur ton Telegram (bot admin).")
+        );
         setLoading(false);
         return;
       }
@@ -62,7 +75,7 @@ function AdminLoginForm() {
 
         {expired && (
           <div className="mb-4 bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs p-3 rounded-lg">
-            Session expirée après une période d&apos;inactivité. Veuillez vous reconnecter.
+            Session expirée après une période d'inactivité. Veuillez vous reconnecter.
           </div>
         )}
 
@@ -75,16 +88,16 @@ function AdminLoginForm() {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              Identifiant administrateur
+              Identifiant admin
             </label>
             <input
-              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono uppercase focus:outline-none focus:ring-2 focus:ring-amber-500"
+              type="text"
               required
-              maxLength={10}
               disabled={requires2FA}
+              autoComplete="username"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value.toUpperCase())}
-              placeholder="ARC0000001"
             />
           </div>
 
@@ -96,6 +109,7 @@ function AdminLoginForm() {
               type="password"
               required
               disabled={requires2FA}
+              autoComplete="current-password"
               className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -103,10 +117,15 @@ function AdminLoginForm() {
           </div>
 
           {requires2FA && (
-            <div>
+            <div className="space-y-2">
               <label className="block text-xs font-medium text-amber-300 mb-1.5">
-                Code d&apos;authentification à deux facteurs (6 chiffres)
+                {mfaMethod === "telegram"
+                  ? "Code reçu sur Telegram (6 chiffres)"
+                  : "Code Authenticator (6 chiffres)"}
               </label>
+              {mfaHint && (
+                <p className="text-[11px] text-slate-400 leading-relaxed">{mfaHint}</p>
+              )}
               <input
                 type="text"
                 inputMode="numeric"
@@ -118,6 +137,11 @@ function AdminLoginForm() {
                 value={totpCode}
                 onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
               />
+              {mfaMethod === "telegram" && (
+                <p className="text-[11px] text-slate-500">
+                  Ouvre @LesArchivesAdminBot — le code expire en 5 minutes.
+                </p>
+              )}
             </div>
           )}
 
@@ -130,7 +154,9 @@ function AdminLoginForm() {
             {loading
               ? "Vérification..."
               : requires2FA
-              ? "Valider le code 2FA"
+              ? mfaMethod === "telegram"
+                ? "Valider le code Telegram"
+                : "Valider le code 2FA"
               : "Accéder à l'administration"}
           </button>
         </form>
@@ -142,7 +168,9 @@ function AdminLoginForm() {
             </Link>
           </p>
           <p className="text-[11px] text-slate-500">
-            Toutes les tentatives d&apos;accès sont journalisées et limitées.
+            Toutes les tentatives d'accès sont journalisées et limitées.
+            {" "}
+            2e facteur : code Telegram si le bot admin est lié.
           </p>
         </div>
       </div>
