@@ -172,16 +172,26 @@ export async function answerCallbackQuery(
   }).catch(() => null);
 }
 
-export async function downloadTelegramFile(fileId: string): Promise<Buffer | null> {
+export async function downloadTelegramFile(
+  fileId: string
+): Promise<{ buffer: Buffer; filename: string } | null> {
   const cfg = await getTelegramConfig();
   if (!cfg.botToken) return null;
-  const metaRes = await fetch(`https://api.telegram.org/bot${cfg.botToken}/getFile?file_id=${fileId}`);
-  const meta = await metaRes.json().catch(() => ({}));
-  const path = meta?.result?.file_path;
-  if (!path) return null;
-  const fileRes = await fetch(`https://api.telegram.org/file/bot${cfg.botToken}/${path}`);
+  const metaRes = await fetch(
+    `https://api.telegram.org/bot${cfg.botToken}/getFile?file_id=${encodeURIComponent(fileId)}`,
+    { cache: "no-store" }
+  );
+  const meta = await metaRes.json().catch(() => null);
+  const filePath: string | undefined = meta?.result?.file_path;
+  if (!meta?.ok || !filePath) return null;
+  const fileRes = await fetch(
+    `https://api.telegram.org/file/bot${cfg.botToken}/${filePath}`,
+    { cache: "no-store" }
+  );
   if (!fileRes.ok) return null;
-  return Buffer.from(await fileRes.arrayBuffer());
+  const buffer = Buffer.from(await fileRes.arrayBuffer());
+  const filename = filePath.split("/").pop() || `telegram_${Date.now()}.bin`;
+  return { buffer, filename };
 }
 
 export async function linkTelegramChat(
