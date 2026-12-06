@@ -13,16 +13,25 @@ export default async function AdminSecuritePage() {
     take: 80,
   });
 
+  const telegramLinked = Boolean(
+    "telegramAdminChatId" in admin && admin.telegramAdminChatId
+  );
+
   return (
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-serif text-slate-900">Sécurité &amp; Connexions</h1>
         <p className="text-xs text-slate-500 mt-1">
-          Protection anti-brute-force (5 essais / 15 min), déconnexion automatique après 30 min d&apos;inactivité, filtrage IP optionnel (`ADMIN_ALLOWED_IPS`).
+          2e facteur par code Telegram, anti-brute-force (5 essais / 15 min), déconnexion
+          après inactivité, filtrage IP optionnel.
         </p>
       </div>
 
-      <Security2FAClient initialEnabled={admin.twoFactorEnabled} />
+      <Security2FAClient
+        initialEnabled={admin.twoFactorEnabled}
+        telegramLinked={telegramLinked}
+        adminIdentifier={admin.identifier}
+      />
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
         <div className="p-4 border-b border-slate-100">
