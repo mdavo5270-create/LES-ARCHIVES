@@ -34,6 +34,10 @@ export async function getTelegramConfig(): Promise<TelegramConfig> {
   };
 }
 
+export async function saveTelegramConfig(cfg: TelegramConfig) {
+  await setSetting("telegram_config", cfg as unknown as Prisma.InputJsonValue);
+}
+
 function writeTelegramLog(data: Prisma.TelegramLogCreateInput) {
   after(() => {
     prisma.telegramLog.create({ data }).catch((error) => {
@@ -42,11 +46,13 @@ function writeTelegramLog(data: Prisma.TelegramLogCreateInput) {
   });
 }
 
-export function maskTelegramToken(token: string): string {
+export function maskToken(token: string): string {
   if (!token) return "";
   if (token.length <= 10) return "••••••••";
   return `${token.slice(0, 6)}••••••••${token.slice(-4)}`;
 }
+
+export const maskTelegramToken = maskToken;
 
 export async function sendTelegramMessage(params: {
   chatId: string;
@@ -119,36 +125,6 @@ export async function sendTelegramMessage(params: {
   }
 }
 
-export async function answerCallbackQuery(params: {
-  callbackQueryId: string;
-  text?: string;
-  showAlert?: boolean;
-}) {
-  const cfg = await getTelegramConfig();
-  if (!cfg.botToken) return;
-  await fetch(`https://api.telegram.org/bot${cfg.botToken}/answerCallbackQuery`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      callback_query_id: params.callbackQueryId,
-      text: params.text,
-      show_alert: params.showAlert,
-    }),
-  }).catch(() => null);
-}
-
-export async function downloadTelegramFile(fileId: string): Promise<Buffer | null> {
-  const cfg = await getTelegramConfig();
-  if (!cfg.botToken) return null;
-  const metaRes = await fetch(`https://api.telegram.org/bot${cfg.botToken}/getFile?file_id=${fileId}`);
-  const meta = await metaRes.json().catch(() => ({}));
-  const path = meta?.result?.file_path;
-  if (!path) return null;
-  const fileRes = await fetch(`https://api.telegram.org/file/bot${cfg.botToken}/${path}`);
-  if (!fileRes.ok) return null;
-  return Buffer.from(await fileRes.arrayBuffer());
-}
-
 export async function sendTelegramDocument(params: {
   chatId: string;
   filename: string;
@@ -179,14 +155,44 @@ export async function sendTelegramDocument(params: {
   }
 }
 
+export async function answerCallbackQuery(params: {
+  callbackQueryId: string;
+  text?: string;
+  showAlert?: boolean;
+}) {
+  const cfg = await getTelegramConfig();
+  if (!cfg.botToken) return;
+  await fetch(`https://api.telegram.org/bot${cfg.botToken}/answerCallbackQuery`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      callback_query_id: params.callbackQueryId,
+      text: params.text,
+      show_alert: params.showAlert,
+    }),
+  }).catch(() => null);
+}
+
+export async function downloadTelegramFile(fileId: string): Promise<Buffer | null> {
+  const cfg = await getTelegramConfig();
+  if (!cfg.botToken) return null;
+  const metaRes = await fetch(`https://api.telegram.org/bot${cfg.botToken}/getFile?file_id=${fileId}`);
+  const meta = await metaRes.json().catch(() => ({}));
+  const path = meta?.result?.file_path;
+  if (!path) return null;
+  const fileRes = await fetch(`https://api.telegram.org/file/bot${cfg.botToken}/${path}`);
+  if (!fileRes.ok) return null;
+  return Buffer.from(await fileRes.arrayBuffer());
+}
+
 export async function linkTelegramChat(
   userId: string,
   chatId: string,
-  extra?: { telegramEnabled?: boolean }
+  extra: Prisma.UserUpdateInput = {}
 ) {
   await prisma.$transaction([
     prisma.user.updateMany({
-      where: { telegramChatId: chatId, NOT: { id: userId } },
+      where: { telegramChatId: chatId, id: { not: userId } },
       data: { telegramChatId: null },
     }),
     prisma.user.update({
@@ -196,7 +202,6 @@ export async function linkTelegramChat(
   ]);
 }
 
-/** Supprime un message du chat (ex: message contenant un mot de passe saisi par l'utilisateur). */
 export async function deleteTelegramMessage(chatId: string, messageId?: number) {
   if (!messageId) return;
   const cfg = await getTelegramConfig();
@@ -211,25 +216,18 @@ export async function deleteTelegramMessage(chatId: string, messageId?: number) 
 const BOT_MSG_KEY = (chatId: string) => `tg_bot_msgs:${chatId}`;
 
 async function rememberBotMessageId(chatId: string, messageId: number) {
-  const key = BOT_MSG_KEY(chatId);
-  const prev = await getSetting<number[]>(key, []);
+  const prev = await getSetting<number[]>(BOT_MSG_KEY(chatId), []);
   const next = [...prev.filter((id) => id !== messageId), messageId].slice(-80);
-  await setSetting(key, next);
+  await setSetting(BOT_MSG_KEY(chatId), next);
 }
 
-/** Supprime les messages récents envoyés par le bot dans ce chat + oublie les IDs. */
 export async function cleanBotChatMessages(chatId: string): Promise<number> {
-  const key = BOT_MSG_KEY(chatId);
-  const ids = await getSetting<number[]>(key, []);
+  const ids = await getSetting<number[]>(BOT_MSG_KEY(chatId), []);
   let deleted = 0;
   for (const messageId of ids) {
-    try {
-      await deleteTelegramMessage(chatId, messageId);
-      deleted += 1;
-    } catch {
-      // ignore
-    }
+    await deleteTelegramMessage(chatId, messageId);
+    deleted += 1;
   }
-  await setSetting(key, []);
+  await setSetting(BOT_MSG_KEY(chatId), []);
   return deleted;
 }
