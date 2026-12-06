@@ -223,22 +223,12 @@ export async function handleAdminTelegramUpdate(update: TgUpdate): Promise<void>
     return;
   }
 
-  if (cmd === "/valider") {
-    const id = text.split(/\s+/)[1];
-    if (!id) {
-      await reply(chatId, "Usage : /valider <id>");
-      return;
-    }
-    await reply(chatId, "Utilise le panel admin pour valider si la logique métier complète est requise, ou l'API recharges.");
-    return;
-  }
-
   if (cmd === "/ip") {
     const sub = text.split(/\s+/)[1]?.toLowerCase();
     const arg = text.split(/\s+/)[2];
     if (sub === "list") {
       const ips = await listAdminIps();
-      await reply(chatId, "IP : " + (ips.map((i) => "<code>" + escapeHtml(i) + "</code>").join(", ") || "—"));
+      await reply(chatId, "IP : " + (ips.all.map((i) => "<code>" + escapeHtml(i) + "</code>").join(", ") || "—"));
       return;
     }
     if (sub === "add" && arg) {
@@ -248,7 +238,7 @@ export async function handleAdminTelegramUpdate(update: TgUpdate): Promise<void>
     }
     if ((sub === "remove" || sub === "rm") && arg) {
       const res = await removeAdminIp(arg);
-      await reply(chatId, "Retiré. Liste : " + res.all.join(", "));
+      await reply(chatId, res.ok ? "Retiré. Liste : " + res.all.join(", ") : "Erreur : " + (res.error || "?"));
       return;
     }
     await reply(chatId, "Usage : /ip list | /ip add x.x.x.x | /ip remove x.x.x.x");
