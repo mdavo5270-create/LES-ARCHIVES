@@ -1,12 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type Props = {
   initialEnabled: boolean;
   telegramLinked: boolean;
   adminIdentifier: string;
+};
+
+type LiveStatus = {
+  telegramLinked: boolean;
+  twoFactorEnabled: boolean;
+  active: boolean;
+  label: string;
+  method: "telegram" | "totp" | "none";
 };
 
 export function Security2FAClient({
@@ -21,9 +29,37 @@ export function Security2FAClient({
   const [secret, setSecret] = useState("");
   const [otpUri, setOtpUri] = useState("");
   const [code, setCode] = useState("");
-  const [enabled, setEnabled] = useState(initialEnabled);
+  const [live, setLive] = useState<LiveStatus>({
+    telegramLinked,
+    twoFactorEnabled: initialEnabled,
+    active: telegramLinked || initialEnabled,
+    method: telegramLinked ? "telegram" : initialEnabled ? "totp" : "none",
+    label: telegramLinked
+      ? "Activée (Telegram)"
+      : initialEnabled
+        ? "Activée (Authenticator)"
+        : "Désactivée",
+  });
 
-  const telegramProtects = telegramLinked;
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/admin/security/status", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (cancelled || !d || d.error) return;
+        setLive({
+          telegramLinked: Boolean(d.telegramLinked),
+          twoFactorEnabled: Boolean(d.twoFactorEnabled),
+          active: Boolean(d.active),
+          method: d.method === "telegram" || d.method === "totp" ? d.method : "none",
+          label: typeof d.label === "string" ? d.label : "Désactivée",
+        });
+      })
+      .catch(() => null);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function startTotp() {
     const password = window.prompt("Mot de passe admin pour confirmer :");
@@ -58,10 +94,16 @@ export function Security2FAClient({
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Code invalide");
-      setEnabled(true);
       setSecret("");
       setOtpUri("");
       setCode("");
+      setLive((s) => ({
+        ...s,
+        twoFactorEnabled: true,
+        active: true,
+        method: s.telegramLinked ? "telegram" : "totp",
+        label: s.telegramLinked ? "Activée (Telegram)" : "Activée (Authenticator)",
+      }));
       router.refresh();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Erreur");
@@ -86,7 +128,13 @@ export function Security2FAClient({
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || "Erreur");
-      setEnabled(false);
+      setLive((s) => ({
+        ...s,
+        twoFactorEnabled: s.telegramLinked,
+        active: s.telegramLinked,
+        method: s.telegramLinked ? "telegram" : "none",
+        label: s.telegramLinked ? "Activée (Telegram)" : "Désactivée",
+      }));
       router.refresh();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Erreur");
@@ -95,40 +143,40 @@ export function Security2FAClient({
     }
   }
 
+  const telegramProtects = live.telegramLinked;
+
   return (
     <div className="space-y-4">
       <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-semibold text-base text-slate-900">
-              Double authentification (recommandée)
+              Double authentification
             </h2>
             <p className="text-xs text-slate-500 mt-1">
               Un code à 6 chiffres est envoyé sur{" "}
               <strong>@LesArchivesAdminBot</strong> à chaque connexion web admin.
-              Pas besoin de Google Authenticator.
             </p>
           </div>
           <span
             className={`px-3 py-1 rounded-full text-xs font-semibold ${
-              telegramProtects
+              live.active
                 ? "bg-emerald-100 text-emerald-800"
                 : "bg-amber-100 text-amber-800"
             }`}
           >
-            {telegramProtects ? "Active (Telegram)" : "À activer"}
+            {live.label}
           </span>
         </div>
 
         {telegramProtects ? (
           <div className="bg-emerald-50 border border-emerald-100 rounded-lg p-4 text-sm text-emerald-900 space-y-2">
             <p>
-              ✓ Ton compte <code className="font-mono text-xs">{adminIdentifier}</code>{" "}
-              est lié au bot admin.
+              Compte <code className="font-mono text-xs">{adminIdentifier}</code> lié au bot admin.
+              La double authentification Telegram est <strong>activée</strong>.
             </p>
             <p className="text-xs text-emerald-800">
-              À chaque connexion sur le site : mot de passe → code reçu sur Telegram → accès.
-              Personne sans ton téléphone Telegram ne peut finaliser la connexion.
+              Connexion : mot de passe, puis code reçu sur Telegram.
             </p>
           </div>
         ) : (
@@ -136,16 +184,15 @@ export function Security2FAClient({
             <p className="font-medium">Activation en 3 étapes (une seule fois) :</p>
             <ol className="list-decimal list-inside text-xs space-y-2 text-amber-900">
               <li>
-                Ouvre Telegram → cherche <strong>@LesArchivesAdminBot</strong>
+                Ouvre Telegram et cherche <strong>@LesArchivesAdminBot</strong>
               </li>
               <li>
                 Envoie <code className="bg-white px-1 rounded">/login {adminIdentifier}</code>
               </li>
-              <li>Envoie ton mot de passe admin quand le bot le demande</li>
+              <li>Envoie le mot de passe admin quand le bot le demande</li>
             </ol>
             <p className="text-xs text-amber-800">
-              Dès que le bot confirme le lien, la double authentification par code Telegram
-              s&apos;applique automatiquement à toutes les prochaines connexions web.
+              Recharge cette page après la confirmation du bot. Le badge passe à Activée (Telegram).
             </p>
           </div>
         )}
@@ -162,7 +209,7 @@ export function Security2FAClient({
               Option avancée : application Authenticator
             </h2>
             <p className="text-xs text-slate-500">
-              Google Authenticator / Authy — seulement si tu en as vraiment besoin
+              Indépendant du Telegram. {live.telegramLinked ? "Le 2FA Telegram reste actif." : ""}
             </p>
           </div>
           <span className="text-xs text-slate-400">
@@ -172,23 +219,21 @@ export function Security2FAClient({
 
         {showTotpAdvanced && (
           <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
-            <div className="flex items-center justify-between">
-              <span
-                className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                  enabled
-                    ? "bg-emerald-100 text-emerald-800"
-                    : "bg-slate-100 text-slate-600"
-                }`}
-              >
-                TOTP {enabled ? "activé" : "désactivé"}
-              </span>
-            </div>
+            <span
+              className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                live.twoFactorEnabled && live.method === "totp"
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              Authenticator {live.method === "totp" ? "activé" : "non utilisé"}
+            </span>
 
             {error && (
               <div className="bg-red-50 text-red-700 text-xs p-3 rounded-lg">{error}</div>
             )}
 
-            {enabled ? (
+            {live.method === "totp" ? (
               <button
                 type="button"
                 onClick={disableTotp}
