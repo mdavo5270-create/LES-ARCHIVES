@@ -5,6 +5,7 @@ import { sendAdminTelegramMessage, getAdminBotUsername, purgeAdminChatHistory } 
 import { addAdminIp, listAdminIps, removeAdminIp } from "./admin-ips";
 import { createNotification } from "./notifications";
 import { handleAdminOps } from "./telegram-admin-ops";
+import { getSetting, setSetting } from "./settings";
 
 type TgUpdate = {
   update_id?: number;
@@ -22,7 +23,32 @@ type TgUpdate = {
   };
 };
 
-const pendingLogin = new Map<string, { identifier: string; expires: number }>();
+type PendingAdminLogin = { identifier: string; expires: number };
+
+function pendingLoginKey(chatId: string) {
+  return `admin_tg_login:${chatId}`;
+}
+
+async function setPendingAdminLogin(chatId: string, identifier: string) {
+  await setSetting(pendingLoginKey(chatId), {
+    identifier,
+    expires: Date.now() + 5 * 60 * 1000,
+  });
+}
+
+async function getPendingAdminLogin(chatId: string): Promise<PendingAdminLogin | null> {
+  const p = await getSetting<PendingAdminLogin | null>(pendingLoginKey(chatId), null);
+  if (!p?.identifier || !p.expires) return null;
+  if (Date.now() > p.expires) {
+    await prisma.setting.deleteMany({ where: { key: pendingLoginKey(chatId) } });
+    return null;
+  }
+  return p;
+}
+
+async function clearPendingAdminLogin(chatId: string) {
+  await prisma.setting.deleteMany({ where: { key: pendingLoginKey(chatId) } });
+}
 
 function helpText(): string {
   return [
@@ -74,37 +100,18 @@ export async function handleAdminTelegramUpdate(update: TgUpdate): Promise<void>
     const fromId = msg?.message_id || 0;
     const partsArgs = text.split(/\s+/).slice(1);
     const numArg = partsArgs.find((p) => /^\d+$/.test(p));
-    const howMany = Math.min(Number(numArg) || 200, 500);
-    const n = await purgeAdminChatHistory(chatId, fromId, howMany);
-    const rest = partsArgs.map((s) => s.toLowerCase());
-    if (rest.includes("queue") || rest.includes("file")) {
-      const admin = await requireLinkedAdmin(chatId);
-      if (admin) {
-        const res = await prisma.telegramUpdate.deleteMany({
-          where: { status: { in: ["PENDING", "FAILED", "PROCESSED"] } },
-        });
-        await reply(
-          chatId,
-          "🧹 Historique traité (" + String(n) + "). File DB: " + String(res.count) + " lignes. Relance /nettoyer si besoin."
-        );
-        return;
-      }
-    }
-    await reply(
-      chatId,
-      n > 0
-        ? "🧹 Historique nettoyé (jusqu'à " + String(howMany) + " messages ciblés). Renvoie /nettoyer ou /nettoyer 500 pour continuer."
-        : "🧹 Rien à supprimer depuis cet ID. Essaie /nettoyer 500."
-    );
+    const howMany = Math.min(500, Math.max(10, Number(numArg) || 200));
+    const deleted = await purgeAdminChatHistory(chatId, fromId, howMany);
+    await reply(chatId, `🧹 ${deleted} messages traités.`);
     return;
   }
 
   if (cmd === "/start" || cmd === "/help" || cmd === "/menu") {
-    const admin = await requireLinkedAdmin(chatId);
+    const linked = await requireLinkedAdmin(chatId);
     await reply(
       chatId,
-      admin
-        ? helpText() + "\n\nLié : <code>" + escapeHtml(admin.identifier) + "</code>"
+      linked
+        ? helpText() + "\n\n✓ Lié : <code>" + escapeHtml(linked.identifier) + "</code>"
         : helpText() + "\n\nNon lié. /login ARC…"
     );
     return;
@@ -123,23 +130,18 @@ export async function handleAdminTelegramUpdate(update: TgUpdate): Promise<void>
       await reply(chatId, "Identifiant admin inconnu.");
       return;
     }
-    pendingLogin.set(chatId, { identifier, expires: Date.now() + 5 * 60 * 1000 });
+    await setPendingAdminLogin(chatId, identifier);
     await reply(chatId, "Envoie le mot de passe admin (expire en 5 min).");
     return;
   }
 
-  const pending = pendingLogin.get(chatId);
+  const pending = await getPendingAdminLogin(chatId);
   if (pending && text && !text.startsWith("/")) {
-    if (Date.now() > pending.expires) {
-      pendingLogin.delete(chatId);
-      await reply(chatId, "Session login expirée. /login à nouveau.");
-      return;
-    }
     const admin = await prisma.user.findFirst({
       where: { identifier: pending.identifier, role: "ADMIN", isBlocked: false },
     });
     if (!admin || !admin.passwordHash) {
-      pendingLogin.delete(chatId);
+      await clearPendingAdminLogin(chatId);
       await reply(chatId, "Compte invalide.");
       return;
     }
@@ -148,19 +150,43 @@ export async function handleAdminTelegramUpdate(update: TgUpdate): Promise<void>
       await reply(chatId, "Mot de passe incorrect.");
       return;
     }
-    pendingLogin.delete(chatId);
-    await prisma.user.update({
-      where: { id: admin.id },
-      data: { telegramAdminChatId: chatId },
-    });
-    await reply(chatId, "✅ Lié : <code>" + escapeHtml(admin.identifier) + "</code>\n/menu");
+    await clearPendingAdminLogin(chatId);
+    await prisma.$transaction([
+      prisma.user.updateMany({
+        where: { telegramAdminChatId: chatId, id: { not: admin.id } },
+        data: { telegramAdminChatId: null },
+      }),
+      prisma.user.update({
+        where: { id: admin.id },
+        data: {
+          telegramAdminChatId: chatId,
+          twoFactorEnabled: true,
+        },
+      }),
+    ]);
+    await reply(
+      chatId,
+      "✅ Lié : <code>" +
+        escapeHtml(admin.identifier) +
+        "</code>\n🔐 2FA Telegram <b>activée</b> pour les connexions web.\n/menu"
+    );
     return;
   }
 
   if (cmd === "/logout") {
     const admin = await requireLinkedAdmin(chatId);
     if (admin) {
-      await prisma.user.update({ where: { id: admin.id }, data: { telegramAdminChatId: null } });
+      const full = await prisma.user.findUnique({
+        where: { id: admin.id },
+        select: { twoFactorSecret: true },
+      });
+      await prisma.user.update({
+        where: { id: admin.id },
+        data: {
+          telegramAdminChatId: null,
+          ...(full?.twoFactorSecret ? {} : { twoFactorEnabled: false }),
+        },
+      });
       await reply(chatId, "Déconnecté.");
     } else {
       await reply(chatId, "Pas de session liée.");
