@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { formatDate } from "@/lib/utils";
 
 interface AdminRow {
   id: string;
@@ -124,7 +125,7 @@ export function AdminsClient({
           {createdCreds && (
             <div className="bg-amber-50 border border-amber-300 rounded-lg p-4 text-sm space-y-1">
               <p className="font-semibold text-amber-900">
-                Nouvel administrateur créé (notez ces clés d&apos;accès) :
+                Nouvel administrateur créé (notez ces clés d'accès) :
               </p>
               <p className="font-mono">Identifiant : {createdCreds.identifier}</p>
               <p className="font-mono">Mot de passe : {createdCreds.password}</p>
@@ -239,7 +240,7 @@ export function AdminsClient({
                   </span>
                 </td>
                 <td className="p-3 text-xs text-slate-500">
-                  {a.lastLoginAt ? new Date(a.lastLoginAt).toLocaleString("fr-FR") : "Jamais"}
+                  {a.lastLoginAt ? formatDate(a.lastLoginAt) : "Jamais"}
                 </td>
                 <td className="p-3 flex gap-2">
                   {isSuperAdmin && a.id !== currentAdminId && (
