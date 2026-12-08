@@ -1,22 +1,36 @@
 /**
  * Adresse IP du client (compatible Edge runtime).
- * Ne fait pas confiance à la première valeur de X-Forwarded-For (falsifiable par le client).
- * Définissez TRUSTED_IP_HEADER (ex: "x-real-ip", "cf-connecting-ip", "x-vercel-forwarded-for")
- * selon votre reverse proxy. À défaut : x-real-ip, puis la DERNIÈRE entrée de X-Forwarded-For
- * (celle ajoutée par le proxy le plus proche).
+ *
+ * Ordre de confiance :
+ * 1. TRUSTED_IP_HEADER (si défini) — première valeur
+ * 2. x-vercel-forwarded-for (posé par la plateforme Vercel)
+ * 3. x-real-ip
+ * 4. dernière entrée de X-Forwarded-For (proxy le plus proche) — fallback
  */
 export function getClientIp(headers: Headers): string {
-  const custom = process.env.TRUSTED_IP_HEADER?.toLowerCase();
+  const custom = process.env.TRUSTED_IP_HEADER?.toLowerCase()?.trim();
   if (custom) {
-    const v = headers.get(custom)?.split(",")[0]?.trim();
-    if (v) return v;
+    const raw = headers.get(custom);
+    if (raw) {
+      const v = raw.split(",")[0]?.trim();
+      if (v) return v;
+    }
   }
+
+  const vercel = headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+  if (vercel) return vercel;
+
   const real = headers.get("x-real-ip")?.trim();
   if (real) return real;
+
   const fwd = headers.get("x-forwarded-for");
   if (fwd) {
-    const parts = fwd.split(",").map((s) => s.trim()).filter(Boolean);
+    const parts = fwd
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
     if (parts.length) return parts[parts.length - 1];
   }
+
   return "unknown";
 }
