@@ -3,6 +3,7 @@ import { getCurrentAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/utils";
 import { Security2FAClient } from "./Security2FAClient";
+import { AdminChangePasswordClient } from "./AdminChangePasswordClient";
 
 export default async function AdminSecuritePage() {
   const admin = await getCurrentAdmin();
@@ -21,7 +22,7 @@ export default async function AdminSecuritePage() {
       <div>
         <h1 className="text-2xl font-serif text-slate-900">Sécurité &amp; Connexions</h1>
         <p className="text-xs text-slate-500 mt-1">
-          2e facteur par code Telegram (recommandé), anti-brute-force, filtrage IP optionnel.
+          Mot de passe, 2e facteur Telegram, anti-brute-force, filtrage IP optionnel.
         </p>
         <p className="text-xs mt-2">
           Statut global 2FA :{" "}
@@ -40,6 +41,8 @@ export default async function AdminSecuritePage() {
           </span>
         </p>
       </div>
+
+      <AdminChangePasswordClient />
 
       <Security2FAClient
         initialEnabled={admin.twoFactorEnabled}
