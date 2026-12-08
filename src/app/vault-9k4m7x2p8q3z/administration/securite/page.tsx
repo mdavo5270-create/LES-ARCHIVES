@@ -13,17 +13,31 @@ export default async function AdminSecuritePage() {
     take: 80,
   });
 
-  const telegramLinked = Boolean(
-    "telegramAdminChatId" in admin && admin.telegramAdminChatId
-  );
+  const telegramLinked = Boolean(admin.telegramAdminChatId);
+  const twoFaActive = telegramLinked || admin.twoFactorEnabled;
 
   return (
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-serif text-slate-900">Sécurité &amp; Connexions</h1>
         <p className="text-xs text-slate-500 mt-1">
-          2e facteur par code Telegram, anti-brute-force (5 essais / 15 min), déconnexion
-          après inactivité, filtrage IP optionnel.
+          2e facteur par code Telegram (recommandé), anti-brute-force, filtrage IP optionnel.
+        </p>
+        <p className="text-xs mt-2">
+          Statut global 2FA :{" "}
+          <span
+            className={
+              twoFaActive
+                ? "font-semibold text-emerald-700"
+                : "font-semibold text-amber-700"
+            }
+          >
+            {twoFaActive
+              ? telegramLinked
+                ? "Configuré (Telegram)"
+                : "Configuré (Authenticator)"
+              : "Non configuré"}
+          </span>
         </p>
       </div>
 
