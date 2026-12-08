@@ -7,7 +7,6 @@ export default async function HomePage() {
 
   return (
     <div>
-      {/* Hero */}
       <section className="bg-archive-950 text-white py-20 px-4">
         <div className="max-w-4xl mx-auto text-center">
           <h1 className="text-4xl md:text-5xl font-serif mb-6 leading-tight">
@@ -17,8 +16,8 @@ export default async function HomePage() {
           </h1>
           <p className="text-lg text-archive-200 mb-8 max-w-2xl mx-auto">
             Accédez à une bibliothèque de templates professionnels. Achetez des
-            crédits, personnalisez et générez vos PDF. Accès temporaire 24h ou
-            définitif.
+            crédits, personnalisez et générez vos PDF. Accès temporaire ou
+            définitif, au tarif fixé dans l'administration.
           </p>
 
           <form
@@ -54,7 +53,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Features */}
       <section className="py-16 px-4 max-w-6xl mx-auto">
         <h2 className="text-2xl font-serif text-center mb-12 text-archive-900">
           Comment ça marche ?
@@ -72,21 +70,20 @@ export default async function HomePage() {
             <div className="text-3xl mb-4">②</div>
             <h3 className="font-semibold text-lg mb-2">Rechargez vos crédits</h3>
             <p className="text-sm text-archive-600">
-              Achetez des packs de crédits en FCFA. Les crédits n&apos;expirent jamais.
+              Achetez des packs de crédits en FCFA. Les crédits n'expirent jamais.
             </p>
           </div>
           <div className="card p-6 text-center">
             <div className="text-3xl mb-4">③</div>
-            <h3 className="font-semibold text-lg mb-2">Achetez &amp; générez</h3>
+            <h3 className="font-semibold text-lg mb-2">Achetez & générez</h3>
             <p className="text-sm text-archive-600">
-              Accès temporaire 24h ou définitif. Personnalisez et générez autant de
-              PDF que vous voulez pendant la période d&apos;accès.
+              Accès temporaire ou définitif. Personnalisez et générez vos PDF pendant
+              la période d'accès achetée, sans repayer à chaque fichier.
             </p>
           </div>
         </div>
       </section>
 
-      {/* Modèles populaires */}
       {featuredTemplates.length > 0 && (
         <section className="py-12 px-4 max-w-6xl mx-auto border-t border-archive-200">
           <div className="flex items-center justify-between mb-8">
@@ -115,7 +112,7 @@ export default async function HomePage() {
                   <span>
                     {t.temporaryMaxGenerations
                       ? `${t.temporaryMaxGenerations} gén. : `
-                      : "24h : "}
+                      : "Temporaire : "}
                     <strong>{t.temporaryPrice} cr.</strong>
                   </span>
                   {t.pack2Price && t.pack2MaxGenerations && (
@@ -131,7 +128,6 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* Catégories */}
       {categories.length > 0 && (
         <section className="py-10 px-4 max-w-6xl mx-auto">
           <h2 className="text-xl font-serif mb-6 text-archive-900">Catégories</h2>
@@ -149,7 +145,6 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* CTA */}
       <section className="bg-archive-100 py-12 px-4">
         <div className="max-w-3xl mx-auto text-center">
           <h2 className="text-2xl font-serif mb-4">Prêt à commencer ?</h2>
