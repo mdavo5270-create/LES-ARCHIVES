@@ -67,7 +67,7 @@ export function HeaderAccountNav() {
         )}
       </Link>
       <Link href="/mon-compte" className="text-sm hover:text-gold-400 transition">
-        {account.firstName} · {account.credits} cr.
+        Mon compte · {account.credits} crédits
       </Link>
       <LogoutButton />
     </>

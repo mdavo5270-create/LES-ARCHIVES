@@ -8,21 +8,21 @@ export function Footer() {
           <div>
             <h3 className="font-serif text-xl text-white mb-3">LES ARCHIVES</h3>
             <p className="text-sm leading-relaxed">
-              Plateforme de documents professionnels numériques. Achetez des
-              crédits, personnalisez vos templates et générez vos PDF.
+              Des modèles de documents professionnels à personnaliser et
+              télécharger en PDF. Paiement en crédits (FCFA), sans abonnement.
             </p>
           </div>
           <div>
-            <h4 className="font-medium text-white mb-3">Navigation</h4>
+            <h4 className="font-medium text-white mb-3">Pour commencer</h4>
             <ul className="space-y-2 text-sm">
               <li>
                 <Link href="/templates" className="hover:text-gold-400">
-                  Templates
+                  Catalogue des documents
                 </Link>
               </li>
               <li>
                 <Link href="/tarifs" className="hover:text-gold-400">
-                  Tarifs crédits
+                  Tarifs & crédits
                 </Link>
               </li>
               <li>
@@ -30,21 +30,37 @@ export function Footer() {
                   Créer un compte
                 </Link>
               </li>
+              <li>
+                <Link href="/connexion" className="hover:text-gold-400">
+                  Se connecter
+                </Link>
+              </li>
             </ul>
           </div>
           <div>
-            <h4 className="font-medium text-white mb-3">Support</h4>
+            <h4 className="font-medium text-white mb-3">Aide</h4>
             <ul className="space-y-2 text-sm">
               <li>
-                <Link href="/recuperation" className="hover:text-gold-400">
-                  Récupérer mon compte
+                <Link href="/#comment-ca-marche" className="hover:text-gold-400">
+                  Comment ça marche
+                </Link>
+              </li>
+              <li>
+                <Link href="/mon-compte/support" className="hover:text-gold-400">
+                  Contacter le support
+                </Link>
+              </li>
+              <li>
+                <Link href="/mon-compte/recharger" className="hover:text-gold-400">
+                  Recharger mon solde
                 </Link>
               </li>
             </ul>
           </div>
         </div>
-        <div className="mt-8 pt-6 border-t border-archive-700 text-center text-xs">
-          © {new Date().getFullYear()} LES ARCHIVES — Tous droits réservés. FCFA.
+        <div className="border-t border-archive-700 mt-8 pt-6 text-xs text-archive-400 flex flex-col sm:flex-row justify-between gap-2">
+          <span>© {new Date().getFullYear()} LES ARCHIVES. Tous droits réservés.</span>
+          <span>Documents numériques professionnels · FCFA</span>
         </div>
       </div>
     </footer>

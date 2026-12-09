@@ -90,7 +90,7 @@ export function TemplatesCatalog({
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-10">
-      <h1 className="text-3xl font-serif mb-2">Catalogue de templates</h1>
+      <h1 className="text-3xl font-serif mb-2">Catalogue des documents</h1>
       <p className="text-archive-600 mb-6">
         Choisissez un document, achetez un accès temporaire (24h) ou définitif, puis
         personnalisez et générez vos PDF.
@@ -151,7 +151,7 @@ export function TemplatesCatalog({
 
       {visibleTemplates.length === 0 ? (
         <div className="card p-8 text-center">
-          <p className="text-archive-500">Aucun template trouvé pour cette recherche.</p>
+          <p className="text-archive-500">Aucun document trouvé pour cette recherche.</p>
         </div>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">

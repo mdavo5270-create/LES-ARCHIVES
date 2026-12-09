@@ -69,8 +69,8 @@ export function PurchaseButtons({
           {loading === "TEMPORARY"
             ? "Traitement..."
             : temporaryMaxGenerations
-            ? `Pack ${temporaryMaxGenerations} générations — ${temporaryPrice} crédits`
-            : `Acheter 24h — ${temporaryPrice} crédits`}
+            ? `Accès limité (${temporaryMaxGenerations} PDF) — ${temporaryPrice} crédits`
+            : `Accès limité — ${temporaryPrice} crédits`}
         </button>
       )}
       {!hasActiveTemporary && hasPack2 && (
@@ -81,7 +81,7 @@ export function PurchaseButtons({
         >
           {loading === "PACK2"
             ? "Traitement..."
-            : `Pack ${pack2MaxGenerations} générations — ${pack2Price} crédits`}
+            : `Pack ${pack2MaxGenerations} PDF — ${pack2Price} crédits`}
         </button>
       )}
       <button
@@ -92,8 +92,8 @@ export function PurchaseButtons({
         {loading === "PERMANENT"
           ? "Traitement..."
           : hasActiveTemporary
-          ? `Passer à l'achat définitif — ${permanentPrice} crédits`
-          : `Acheter définitivement — ${permanentPrice} crédits`}
+          ? `Passer à l'accès définitif — ${permanentPrice} crédits`
+          : `Accès définitif (bibliothèque) — ${permanentPrice} crédits`}
       </button>
       {(userCredits < temporaryPrice || userCredits < permanentPrice) && (
         <p className="text-xs text-center pt-1">
