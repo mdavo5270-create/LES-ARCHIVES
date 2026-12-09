@@ -51,7 +51,12 @@ function AdminLoginForm() {
         return;
       }
       if (!res.ok) throw new Error(data.error || "Erreur d'authentification");
-      router.push("/vault-9k4m7x2p8q3z");
+      // Chaque rôle atterrit sur SON panel, pas la console partagée
+      const dest =
+        typeof data.redirectTo === "string" && data.redirectTo.startsWith("/vault-")
+          ? data.redirectTo
+          : "/vault-9k4m7x2p8q3z";
+      router.push(dest);
       router.refresh();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Erreur de connexion");
@@ -70,6 +75,9 @@ function AdminLoginForm() {
           <h1 className="text-2xl font-serif text-white tracking-wide">LES ARCHIVES</h1>
           <p className="text-xs uppercase tracking-widest text-amber-400 mt-1">
             Administration Privée
+          </p>
+          <p className="text-[11px] text-slate-500 mt-2">
+            Une seule porte d'entrée. Le système ouvre ensuite le panel de ton rôle.
           </p>
         </div>
 
@@ -137,11 +145,6 @@ function AdminLoginForm() {
                 value={totpCode}
                 onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
               />
-              {mfaMethod === "telegram" && (
-                <p className="text-[11px] text-slate-500">
-                  Ouvre @LesArchivesAdminBot — le code expire en 5 minutes.
-                </p>
-              )}
             </div>
           )}
 
@@ -154,10 +157,8 @@ function AdminLoginForm() {
             {loading
               ? "Vérification..."
               : requires2FA
-              ? mfaMethod === "telegram"
-                ? "Valider le code Telegram"
-                : "Valider le code 2FA"
-              : "Accéder à l'administration"}
+                ? "Valider et ouvrir mon panel"
+                : "Accéder à mon espace"}
           </button>
         </form>
 
@@ -166,11 +167,6 @@ function AdminLoginForm() {
             <Link href="/vault-9k4m7x2p8q3z/recuperation" className="hover:text-amber-300 underline">
               Récupération sécurisée du mot de passe administrateur
             </Link>
-          </p>
-          <p className="text-[11px] text-slate-500">
-            Toutes les tentatives d'accès sont journalisées et limitées.
-            {" "}
-            2e facteur : code Telegram si le bot admin est lié.
           </p>
         </div>
       </div>
