@@ -4,6 +4,7 @@ import { jwtVerify, SignJWT } from "jose";
 import { getJwtKey, JWT_AUDIENCE } from "@/lib/jwt-secret";
 import { getClientIp } from "@/lib/client-ip";
 import { getEffectiveAdminIpsEdge } from "@/lib/admin-ips-edge";
+import { getAdminHome, isAdminPathAllowed } from "@/lib/admin-routes";
 
 const ADMIN_BASE = "/vault-9k4m7x2p8q3z";
 const ADMIN_API = "/api/admin";
@@ -113,6 +114,11 @@ export async function middleware(request: NextRequest) {
       const res = NextResponse.redirect(url);
       if (hadCookie) res.cookies.delete(ADMIN_COOKIE);
       return res;
+    }
+
+    // Isolation par rôle : finance / contenu / support ne voient pas la console super-admin
+    if (!isAdminPathAllowed(pathname, claims.adminRole)) {
+      return NextResponse.redirect(new URL(getAdminHome(claims.adminRole), request.url));
     }
 
     const response = NextResponse.next();
