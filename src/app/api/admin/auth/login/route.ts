@@ -8,6 +8,7 @@ import { getClientIp } from "@/lib/client-ip";
 import { prisma } from "@/lib/prisma";
 import { getSetting, setSetting } from "@/lib/settings";
 import { sendAdminTelegramMessage } from "@/lib/telegram-admin";
+import { getAdminHome } from "@/lib/admin-routes";
 
 const schema = z.object({
   identifier: z.string().min(4).max(30),
@@ -281,13 +282,15 @@ export async function POST(req: NextRequest) {
 
     await createAdminSession(user.id, user.identifier, user.adminRole ?? "ADMIN");
 
+    const role = user.adminRole ?? "ADMIN";
     return NextResponse.json({
       success: true,
+      redirectTo: getAdminHome(role),
       admin: {
         identifier: user.identifier,
         firstName: user.firstName,
         lastName: user.lastName,
-        adminRole: user.adminRole ?? "ADMIN",
+        adminRole: role,
       },
     });
   } catch (error) {
