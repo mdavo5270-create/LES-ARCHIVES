@@ -1,6 +1,7 @@
 import { getCurrentAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ADMIN_ROLE_LABELS, getEffectivePermissions } from "@/lib/permissions";
+import { getAdminHome, getPanelTitle } from "@/lib/admin-routes";
 import { AdminShell } from "@/components/admin/AdminShell";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +40,8 @@ export default async function AdminLayout({
         firstName: admin.firstName,
         lastName: admin.lastName,
         adminRoleLabel: ADMIN_ROLE_LABELS[admin.adminRole] || "Administrateur",
+        panelTitle: getPanelTitle(admin.adminRole),
+        homeHref: getAdminHome(admin.adminRole),
         twoFactorEnabled: twoFactorOn,
         permissions,
       }}
