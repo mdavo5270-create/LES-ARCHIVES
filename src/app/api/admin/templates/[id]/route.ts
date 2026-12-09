@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { requireAdminPermission } from "@/lib/auth";
+import { assertCategoryAccess } from "@/lib/admin-scope";
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/utils";
 import { savePrivateFile } from "@/lib/storage";
@@ -18,6 +19,10 @@ export async function GET(
     include: { category: true },
   });
   if (!template) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
+
+  const access = await assertCategoryAccess(admin, template.categoryId);
+  if (!access.ok) return NextResponse.json({ error: access.error }, { status: 403 });
+
   return NextResponse.json({ template });
 }
 
@@ -37,6 +42,11 @@ export async function PATCH(
   const { id } = await params;
   const existing = await prisma.template.findUnique({ where: { id } });
   if (!existing) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
+
+  const existingAccess = await assertCategoryAccess(admin, existing.categoryId);
+  if (!existingAccess.ok) {
+    return NextResponse.json({ error: existingAccess.error }, { status: 403 });
+  }
 
   try {
     const contentType = req.headers.get("content-type") || "";
@@ -152,6 +162,13 @@ export async function PATCH(
       if (body.imageUrl !== undefined) updateData.imageUrl = body.imageUrl;
     }
 
+    if (typeof updateData.categoryId === "string") {
+      const nextCat = await assertCategoryAccess(admin, updateData.categoryId);
+      if (!nextCat.ok) {
+        return NextResponse.json({ error: nextCat.error }, { status: 403 });
+      }
+    }
+
     const template = await prisma.template.update({
       where: { id },
       data: updateData,
@@ -185,6 +202,13 @@ export async function DELETE(
   if (!admin) return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
 
   const { id } = await params;
+  const existing = await prisma.template.findUnique({ where: { id } });
+  if (!existing) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
+  const delAccess = await assertCategoryAccess(admin, existing.categoryId);
+  if (!delAccess.ok) {
+    return NextResponse.json({ error: delAccess.error }, { status: 403 });
+  }
+
   const [purchaseCount, docCount] = await Promise.all([
     prisma.purchase.count({ where: { templateId: id } }),
     prisma.generatedDocument.count({ where: { templateId: id } }),

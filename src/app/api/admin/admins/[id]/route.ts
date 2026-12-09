@@ -6,6 +6,7 @@ import {
   requireAdminPermission,
   revokeUserSessions,
 } from "@/lib/auth";
+import { setAdminCategoryScope } from "@/lib/admin-scope";
 import { ALL_PERMISSIONS } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 
@@ -19,6 +20,8 @@ const patchSchema = z.object({
     .optional(),
   isBlocked: z.boolean().optional(),
   resetPassword: z.boolean().optional(),
+  /** Catégories autorisées pour CONTENT_MANAGER (IDs). */
+  categoryIds: z.array(z.string().min(1)).optional(),
 });
 
 export async function PATCH(
@@ -73,6 +76,15 @@ export async function PATCH(
       updateData.passwordHash = await hashPassword(newPassword);
     }
 
+    if (data.categoryIds !== undefined) {
+      const validCats = await prisma.category.findMany({
+        where: { id: { in: data.categoryIds } },
+        select: { id: true },
+      });
+      const validIds = validCats.map((c) => c.id);
+      await setAdminCategoryScope(id, validIds);
+    }
+
     const updated = await prisma.user.update({
       where: { id },
       data: updateData,
@@ -93,6 +105,7 @@ export async function PATCH(
           adminRole: updated.adminRole,
           isBlocked: updated.isBlocked,
           passwordReset: Boolean(newPassword),
+          categoryIds: data.categoryIds ?? undefined,
         },
       },
     });

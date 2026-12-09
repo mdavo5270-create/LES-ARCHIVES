@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentAdmin } from "@/lib/auth";
+import {
+  categoryIdWhere,
+  getAdminCategoryScope,
+  templateCategoryWhere,
+} from "@/lib/admin-scope";
 import { getAdminHome } from "@/lib/admin-routes";
 import { prisma } from "@/lib/prisma";
 
@@ -11,10 +16,15 @@ export default async function ContenuPanelHome() {
     redirect(getAdminHome(admin.adminRole));
   }
 
+  const scope = await getAdminCategoryScope(admin);
+  const tplWhere = templateCategoryWhere(scope);
+  const catWhere = categoryIdWhere(scope);
+  const docWhere = scope === null ? {} : { template: tplWhere };
+
   const [templates, categories, docs] = await Promise.all([
-    prisma.template.count(),
-    prisma.category.count(),
-    prisma.generatedDocument.count(),
+    prisma.template.count({ where: tplWhere }),
+    prisma.category.count({ where: catWhere }),
+    prisma.generatedDocument.count({ where: docWhere }),
   ]);
 
   return (

@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { requireAdminPermission } from "@/lib/auth";
+import {
+  assertCategoryAccess,
+  getAdminCategoryScope,
+  templateCategoryWhere,
+} from "@/lib/admin-scope";
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/utils";
 import { savePrivateFile } from "@/lib/storage";
@@ -9,7 +14,9 @@ export async function GET() {
   const admin = await requireAdminPermission("templates.view");
   if (!admin) return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
 
+  const scope = await getAdminCategoryScope(admin);
   const templates = await prisma.template.findMany({
+    where: templateCategoryWhere(scope),
     include: { category: true },
     orderBy: [{ order: "asc" }, { name: "asc" }],
   });
@@ -150,6 +157,11 @@ export async function POST(req: NextRequest) {
         { error: "Nom, catégorie et tarifs valides sont obligatoires." },
         { status: 400 }
       );
+    }
+
+    const catAccess = await assertCategoryAccess(admin, categoryId);
+    if (!catAccess.ok) {
+      return NextResponse.json({ error: catAccess.error }, { status: 403 });
     }
 
     if (!originalFileKey) {

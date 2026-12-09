@@ -1,16 +1,23 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAdminPermission } from "@/lib/auth";
+import { getAdminCategoryScope, templateCategoryWhere } from "@/lib/admin-scope";
+import { getAdminHome } from "@/lib/admin-routes";
 import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/utils";
 import { DocumentFlagClient } from "./DocumentFlagClient";
 
 export default async function AdminDocumentsPage() {
   const admin = await requireAdminPermission("documents.view");
-  if (!admin) redirect("/vault-9k4m7x2p8q3z");
+  if (!admin) redirect(getAdminHome(null));
+
+  const scope = await getAdminCategoryScope(admin);
+  const catFilter = templateCategoryWhere(scope);
+  const docWhere = scope === null ? {} : { template: catFilter };
 
   const [documents, totalDocs, flaggedDocs] = await Promise.all([
     prisma.generatedDocument.findMany({
+      where: docWhere,
       include: {
         user: { select: { id: true, identifier: true, firstName: true, lastName: true } },
         template: { select: { name: true } },
@@ -18,8 +25,10 @@ export default async function AdminDocumentsPage() {
       orderBy: { createdAt: "desc" },
       take: 200,
     }),
-    prisma.generatedDocument.count(),
-    prisma.generatedDocument.count({ where: { status: "FLAGGED" } }),
+    prisma.generatedDocument.count({ where: docWhere }),
+    prisma.generatedDocument.count({
+      where: { ...docWhere, status: "FLAGGED" },
+    }),
   ]);
 
   return (

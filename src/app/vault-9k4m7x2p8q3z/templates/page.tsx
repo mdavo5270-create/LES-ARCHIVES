@@ -1,14 +1,18 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAdminPermission } from "@/lib/auth";
+import { getAdminCategoryScope, templateCategoryWhere } from "@/lib/admin-scope";
+import { getAdminHome } from "@/lib/admin-routes";
 import { prisma } from "@/lib/prisma";
 import { TemplateRowActions } from "./TemplateRowActions";
 
 export default async function AdminTemplatesPage() {
   const admin = await requireAdminPermission("templates.view");
-  if (!admin) redirect("/vault-9k4m7x2p8q3z");
+  if (!admin) redirect(getAdminHome(null));
 
+  const scope = await getAdminCategoryScope(admin);
   const templates = await prisma.template.findMany({
+    where: templateCategoryWhere(scope),
     include: {
       category: true,
       _count: { select: { purchases: true, documents: true } },
@@ -16,12 +20,23 @@ export default async function AdminTemplatesPage() {
     orderBy: [{ order: "asc" }, { name: "asc" }],
   });
 
+  const scoped = scope !== null;
+
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-serif text-slate-900">
-          Bibliothèque de templates ({templates.length})
-        </h1>
+      <div className="flex flex-wrap justify-between items-center gap-3">
+        <div>
+          <h1 className="text-2xl font-serif text-slate-900">
+            Bibliothèque de templates ({templates.length})
+          </h1>
+          {scoped && (
+            <p className="text-xs text-amber-700 mt-1">
+              {scope.length === 0
+                ? "Périmètre limité : aucune catégorie assignée — contacte un Super Admin."
+                : `Périmètre limité : ${scope.length} catégorie(s) autorisée(s).`}
+            </p>
+          )}
+        </div>
         <Link
           href="/vault-9k4m7x2p8q3z/templates/nouveau"
           className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"

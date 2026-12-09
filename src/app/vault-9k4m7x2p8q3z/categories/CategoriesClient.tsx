@@ -15,7 +15,14 @@ interface CategoryRow {
   _count: { templates: number };
 }
 
-export function CategoriesClient({ initialCategories }: { initialCategories: CategoryRow[] }) {
+export function CategoriesClient({
+  initialCategories,
+  restrictCreate = false,
+}: {
+  initialCategories: CategoryRow[];
+  /** CONTENT_MANAGER scopé : pas de création / suppression globale */
+  restrictCreate?: boolean;
+}) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -27,6 +34,10 @@ export function CategoriesClient({ initialCategories }: { initialCategories: Cat
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
+    if (restrictCreate) {
+      setError("Création de catégorie réservée au Super Admin.");
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -66,6 +77,10 @@ export function CategoriesClient({ initialCategories }: { initialCategories: Cat
   }
 
   async function handleDelete(cat: CategoryRow) {
+    if (restrictCreate) {
+      alert("Suppression réservée au Super Admin.");
+      return;
+    }
     if (!confirm(`Supprimer la catégorie « ${cat.name} » ?`)) return;
     const res = await fetch(`/api/admin/categories/${cat.id}`, {
       method: "DELETE",
@@ -77,6 +92,7 @@ export function CategoriesClient({ initialCategories }: { initialCategories: Cat
 
   return (
     <div className="space-y-8">
+      {!restrictCreate && (
       <form
         onSubmit={handleCreate}
         className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 shadow-sm"
@@ -142,6 +158,7 @@ export function CategoriesClient({ initialCategories }: { initialCategories: Cat
           {loading ? "Création..." : "Créer la catégorie"}
         </button>
       </form>
+      )}
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm">
         <table className="w-full text-sm">
@@ -188,7 +205,7 @@ export function CategoriesClient({ initialCategories }: { initialCategories: Cat
                   >
                     {c.isActive ? "Désactiver" : "Activer"}
                   </button>
-                  {c._count.templates === 0 && (
+                  {!restrictCreate && c._count.templates === 0 && (
                     <button
                       onClick={() => handleDelete(c)}
                       className="text-xs bg-red-50 text-red-700 px-2.5 py-1 rounded hover:bg-red-100"

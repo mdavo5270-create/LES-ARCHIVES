@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdminPermission } from "@/lib/auth";
+import { assertCategoryAccess, getAdminCategoryScope } from "@/lib/admin-scope";
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/utils";
 
@@ -21,6 +22,9 @@ export async function PATCH(
   if (!admin) return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
 
   const { id } = await params;
+  const access = await assertCategoryAccess(admin, id);
+  if (!access.ok) return NextResponse.json({ error: access.error }, { status: 403 });
+
   try {
     const body = await req.json();
     const data = patchSchema.parse(body);
@@ -50,6 +54,14 @@ export async function DELETE(
 ) {
   const admin = await requireAdminPermission("categories.manage");
   if (!admin) return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
+
+  const scope = await getAdminCategoryScope(admin);
+  if (scope !== null) {
+    return NextResponse.json(
+      { error: "Suppression de catégorie réservée au Super Admin / Admin." },
+      { status: 403 }
+    );
+  }
 
   const { id } = await params;
   const count = await prisma.template.count({ where: { categoryId: id } });

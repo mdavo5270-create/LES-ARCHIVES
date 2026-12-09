@@ -1,28 +1,38 @@
 import { redirect } from "next/navigation";
 import { requireAdminPermission } from "@/lib/auth";
+import { getAdminCategoryScopesMap } from "@/lib/admin-scope";
+import { getAdminHome } from "@/lib/admin-routes";
 import { prisma } from "@/lib/prisma";
 import { ADMIN_ROLE_LABELS, ROLE_DEFAULT_PERMISSIONS } from "@/lib/permissions";
 import { AdminsClient } from "./AdminsClient";
 
 export default async function AdminAdministrateursPage() {
   const admin = await requireAdminPermission("admins.manage");
-  if (!admin) redirect("/vault-9k4m7x2p8q3z");
+  if (!admin) redirect(getAdminHome(null));
 
-  const admins = await prisma.user.findMany({
-    where: { role: "ADMIN" },
-    select: {
-      id: true,
-      identifier: true,
-      firstName: true,
-      lastName: true,
-      phone: true,
-      adminRole: true,
-      twoFactorEnabled: true,
-      isBlocked: true,
-      lastLoginAt: true,
-    },
-    orderBy: { createdAt: "asc" },
-  });
+  const [admins, categories] = await Promise.all([
+    prisma.user.findMany({
+      where: { role: "ADMIN" },
+      select: {
+        id: true,
+        identifier: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        adminRole: true,
+        twoFactorEnabled: true,
+        isBlocked: true,
+        lastLoginAt: true,
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.category.findMany({
+      select: { id: true, name: true },
+      orderBy: [{ order: "asc" }, { name: "asc" }],
+    }),
+  ]);
+
+  const scopes = await getAdminCategoryScopesMap(admins.map((a) => a.id));
 
   return (
     <div className="space-y-8">
@@ -31,7 +41,8 @@ export default async function AdminAdministrateursPage() {
           Administrateurs &amp; Niveaux d&apos;accès
         </h1>
         <p className="text-xs text-slate-500 mt-1">
-          Contrôle RBAC des équipes de gestion.
+          Contrôle RBAC des équipes. Pour un Gestionnaire de contenu, assigne les
+          catégories qu&apos;il a le droit de voir et modifier.
         </p>
       </div>
 
@@ -39,7 +50,9 @@ export default async function AdminAdministrateursPage() {
         admins={admins.map((a) => ({
           ...a,
           lastLoginAt: a.lastLoginAt ? a.lastLoginAt.toISOString() : null,
+          categoryIds: scopes[a.id] || [],
         }))}
+        categories={categories}
         isSuperAdmin={admin.adminRole === "SUPER_ADMIN"}
         currentAdminId={admin.id}
       />

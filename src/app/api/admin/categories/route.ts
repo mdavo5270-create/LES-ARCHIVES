@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdminPermission } from "@/lib/auth";
+import { categoryIdWhere, getAdminCategoryScope } from "@/lib/admin-scope";
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/utils";
 
@@ -17,7 +18,9 @@ export async function GET() {
   const admin = await requireAdminPermission("categories.manage");
   if (!admin) return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
 
+  const scope = await getAdminCategoryScope(admin);
   const categories = await prisma.category.findMany({
+    where: categoryIdWhere(scope),
     include: { _count: { select: { templates: true } } },
     orderBy: [{ order: "asc" }, { name: "asc" }],
   });
@@ -27,6 +30,15 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const admin = await requireAdminPermission("categories.manage");
   if (!admin) return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
+
+  // CONTENT_MANAGER scopé : pas de création de catégorie globale
+  const scope = await getAdminCategoryScope(admin);
+  if (scope !== null) {
+    return NextResponse.json(
+      { error: "Création de catégorie réservée au Super Admin / Admin." },
+      { status: 403 }
+    );
+  }
 
   try {
     const body = await req.json();

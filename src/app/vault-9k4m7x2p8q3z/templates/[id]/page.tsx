@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireAdminPermission } from "@/lib/auth";
+import {
+  assertCategoryAccess,
+  categoryIdWhere,
+  getAdminCategoryScope,
+} from "@/lib/admin-scope";
+import { getAdminHome } from "@/lib/admin-routes";
 import { prisma } from "@/lib/prisma";
 import { TemplateForm } from "../TemplateForm";
 import type { TemplateField, TemplateLayout } from "@/types";
@@ -11,18 +17,22 @@ export default async function AdminEditTemplatePage({
   params: Promise<{ id: string }>;
 }) {
   const admin = await requireAdminPermission("templates.manage");
-  if (!admin) redirect("/vault-9k4m7x2p8q3z");
+  if (!admin) redirect(getAdminHome(null));
 
   const { id } = await params;
+  const scope = await getAdminCategoryScope(admin);
   const [template, categories] = await Promise.all([
     prisma.template.findUnique({ where: { id } }),
     prisma.category.findMany({
+      where: categoryIdWhere(scope),
       orderBy: [{ order: "asc" }, { name: "asc" }],
       select: { id: true, name: true },
     }),
   ]);
 
   if (!template) notFound();
+  const access = await assertCategoryAccess(admin, template.categoryId);
+  if (!access.ok) redirect("/vault-9k4m7x2p8q3z/templates");
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-10">

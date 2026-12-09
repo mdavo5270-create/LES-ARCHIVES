@@ -1,14 +1,18 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAdminPermission } from "@/lib/auth";
+import { categoryIdWhere, getAdminCategoryScope } from "@/lib/admin-scope";
+import { getAdminHome } from "@/lib/admin-routes";
 import { prisma } from "@/lib/prisma";
 import { TemplateForm } from "../TemplateForm";
 
 export default async function AdminNewTemplatePage() {
   const admin = await requireAdminPermission("templates.manage");
-  if (!admin) redirect("/vault-9k4m7x2p8q3z");
+  if (!admin) redirect(getAdminHome(null));
 
+  const scope = await getAdminCategoryScope(admin);
   const categories = await prisma.category.findMany({
+    where: categoryIdWhere(scope),
     orderBy: [{ order: "asc" }, { name: "asc" }],
     select: { id: true, name: true },
   });
