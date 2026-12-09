@@ -11,6 +11,7 @@ interface Props {
     phone: string;
   };
   isBlocked: boolean;
+  isClosed: boolean;
   isSelf: boolean;
 }
 
@@ -18,6 +19,7 @@ export function UserActionsClient({
   userId,
   initialProfile,
   isBlocked,
+  isClosed,
   isSelf,
 }: Props) {
   const router = useRouter();
@@ -111,6 +113,30 @@ export function UserActionsClient({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erreur");
+      router.refresh();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Erreur");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function closeForever() {
+    const typed = prompt(
+      "Suppression définitive. Ce numéro ne pourra plus se connecter NI créer un nouveau compte.\nTapez SUPPRIMER pour confirmer."
+    );
+    if (typed !== "SUPPRIMER") return;
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/admin/users/${userId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "CLOSE_FOREVER" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erreur");
+      setInfoMsg("Compte supprimé définitivement. Le numéro est interdit à vie.");
       router.refresh();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Erreur");
@@ -285,7 +311,7 @@ export function UserActionsClient({
           >
             Réinitialiser le mot de passe
           </button>
-          {!isSelf && (
+          {!isSelf && !isClosed && (
             <button
               type="button"
               onClick={toggleBlock}
@@ -298,6 +324,21 @@ export function UserActionsClient({
             >
               {isBlocked ? "Débloquer le compte" : "Bloquer le compte"}
             </button>
+          )}
+          {!isSelf && !isClosed && (
+            <button
+              type="button"
+              onClick={closeForever}
+              disabled={loading}
+              className="px-4 py-2 rounded-lg text-xs font-medium bg-slate-900 text-white hover:bg-black"
+            >
+              Supprimer définitivement
+            </button>
+          )}
+          {isClosed && (
+            <p className="text-xs text-red-700 font-medium">
+              Compte supprimé. Connexion et nouvelle inscription avec ce numéro sont impossibles.
+            </p>
           )}
         </div>
       </div>

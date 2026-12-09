@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { normalizePhone } from "@/lib/utils";
 import { getClientIp } from "@/lib/client-ip";
 import { rateLimit, TOO_MANY } from "@/lib/rate-limit";
+import { accountClosedMessage, isPhoneBanned, isUserClosed } from "@/lib/account-ban";
 
 const schema = z.object({
   firstName: z.string().min(2).max(60),
@@ -31,7 +32,14 @@ export async function POST(req: NextRequest) {
     }
 
     // On cherche éventuellement un utilisateur existant
+    if (await isPhoneBanned(phone)) {
+      return NextResponse.json({ error: accountClosedMessage() }, { status: 403 });
+    }
+
     const user = await prisma.user.findUnique({ where: { phone } });
+    if (user && (await isUserClosed(user.id))) {
+      return NextResponse.json({ error: accountClosedMessage() }, { status: 403 });
+    }
 
     await prisma.assistanceRequest.create({
       data: {

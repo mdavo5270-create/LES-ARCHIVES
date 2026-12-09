@@ -10,9 +10,10 @@ import { adminAdjustCredits } from "@/lib/credits";
 import { prisma } from "@/lib/prisma";
 import { createNotification } from "@/lib/notifications";
 import { normalizePhone } from "@/lib/utils";
+import { banIdentity, isPhoneBanned, isUserClosed } from "@/lib/account-ban";
 
 const patchSchema = z.object({
-  action: z.enum(["TOGGLE_BLOCK", "ADJUST_CREDITS", "RESET_PASSWORD", "UPDATE_PROFILE"]),
+  action: z.enum(["TOGGLE_BLOCK", "ADJUST_CREDITS", "RESET_PASSWORD", "UPDATE_PROFILE", "CLOSE_FOREVER"]),
   isBlocked: z.boolean().optional(),
   adjustMode: z.enum(["CREDIT", "DEBIT"]).optional(),
   amount: z.number().int().positive().max(1_000_000).optional(),
@@ -37,8 +38,64 @@ export async function PATCH(
     const body = await req.json();
     const data = patchSchema.parse(body);
 
+    const closed = await isUserClosed(target.id);
+
+    if (data.action === "CLOSE_FOREVER") {
+      if (target.role === "ADMIN") {
+        return NextResponse.json(
+          { error: "Un compte administrateur ne se supprime pas ici." },
+          { status: 400 }
+        );
+      }
+      if (target.id === admin.id) {
+        return NextResponse.json(
+          { error: "Vous ne pouvez pas supprimer votre propre compte." },
+          { status: 400 }
+        );
+      }
+      if (closed) {
+        return NextResponse.json({ success: true, closed: true });
+      }
+      const deadHash = await hashPassword(generatePassword(32));
+      await prisma.user.update({
+        where: { id },
+        data: {
+          isBlocked: true,
+          passwordHash: deadHash,
+          telegramChatId: null,
+          telegramEnabled: false,
+          tokenVersion: { increment: 1 },
+        },
+      });
+      await banIdentity(target.id, target.phone);
+      await revokeUserSessions(id);
+      await prisma.auditLog.create({
+        data: {
+          userId: admin.id,
+          action: "USER_CLOSED_FOREVER",
+          entity: "User",
+          entityId: id,
+          details: { identifier: target.identifier, phone: target.phone },
+        },
+      });
+      return NextResponse.json({ success: true, closed: true });
+    }
+
+    if (closed && (data.action === "TOGGLE_BLOCK" || data.action === "UPDATE_PROFILE" || data.action === "RESET_PASSWORD")) {
+      return NextResponse.json(
+        { error: "Compte supprimé définitivement. Le numéro reste interdit, y compris pour une nouvelle inscription." },
+        { status: 403 }
+      );
+    }
+
     if (data.action === "UPDATE_PROFILE") {
       const nextPhone = data.phone ? normalizePhone(data.phone) : target.phone;
+      if (await isPhoneBanned(nextPhone) && nextPhone !== target.phone) {
+        return NextResponse.json(
+          { error: "Ce numéro est définitivement interdit." },
+          { status: 403 }
+        );
+      }
       if (nextPhone !== target.phone) {
         const dup = await prisma.user.findUnique({ where: { phone: nextPhone } });
         if (dup) {

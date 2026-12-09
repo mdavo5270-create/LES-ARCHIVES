@@ -4,6 +4,7 @@ import { requireAdminPermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatCredits, formatDate } from "@/lib/utils";
 import { UserActionsClient } from "./UserActionsClient";
+import { isUserClosed } from "@/lib/account-ban";
 
 export default async function AdminUserDetailPage({
   params,
@@ -35,6 +36,7 @@ export default async function AdminUserDetailPage({
   });
 
   if (!user) notFound();
+  const closed = await isUserClosed(user.id);
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-10 space-y-8">
@@ -53,12 +55,14 @@ export default async function AdminUserDetailPage({
           </div>
           <span
             className={`px-3 py-1 rounded-full text-xs font-medium ${
-              user.isBlocked
+              closed
+                ? "bg-slate-900 text-white"
+                : user.isBlocked
                 ? "bg-red-100 text-red-800"
                 : "bg-green-100 text-green-800"
             }`}
           >
-            {user.isBlocked ? "Compte bloqué" : "Compte actif"}
+            {closed ? "Supprimé définitivement" : user.isBlocked ? "Compte bloqué" : "Compte actif"}
           </span>
         </div>
       </div>
@@ -86,6 +90,7 @@ export default async function AdminUserDetailPage({
           phone: user.phone,
         }}
         isBlocked={user.isBlocked}
+        isClosed={closed}
         isSelf={user.id === admin.id}
       />
 

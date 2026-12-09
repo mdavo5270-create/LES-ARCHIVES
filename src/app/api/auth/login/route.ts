@@ -3,6 +3,7 @@ import { z } from "zod";
 import { verifyPassword, createSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getClientIp } from "@/lib/client-ip";
+import { accountClosedMessage, isUserClosed } from "@/lib/account-ban";
 
 const schema = z.object({
   identifier: z.string().min(5).max(30),
@@ -69,8 +70,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (user.isBlocked) {
+      const closed = await isUserClosed(user.id);
       return NextResponse.json(
-        { error: "Ce compte a été bloqué. Contactez le support." },
+        {
+          error: closed
+            ? accountClosedMessage()
+            : "Ce compte a été bloqué. Contactez le support.",
+        },
         { status: 403 }
       );
     }

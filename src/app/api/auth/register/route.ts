@@ -12,6 +12,7 @@ import { getClientIp } from "@/lib/client-ip";
 import { rateLimit, TOO_MANY } from "@/lib/rate-limit";
 import { escapeHtml } from "@/lib/html";
 import { createNotification, notifyAdminsTelegram } from "@/lib/notifications";
+import { accountClosedMessage, isPhoneBanned, isUserClosed } from "@/lib/account-ban";
 
 const schema = z.object({
   firstName: z.string().min(2).max(50),
@@ -33,8 +34,15 @@ export async function POST(req: NextRequest) {
     const data = schema.parse(body);
     const phone = normalizePhone(data.phone);
 
+    if (await isPhoneBanned(phone)) {
+      return NextResponse.json({ error: accountClosedMessage() }, { status: 403 });
+    }
+
     const existing = await prisma.user.findUnique({ where: { phone } });
     if (existing) {
+      if (existing.isBlocked && (await isUserClosed(existing.id))) {
+        return NextResponse.json({ error: accountClosedMessage() }, { status: 403 });
+      }
       return NextResponse.json(
         { error: "Ce numéro de téléphone est déjà associé à un compte." },
         { status: 409 }
