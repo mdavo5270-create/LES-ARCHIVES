@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 
 export default function InscriptionPage() {
+  const idBase = useId();
   const [form, setForm] = useState({ firstName: "", lastName: "", phone: "" });
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{
@@ -108,21 +109,23 @@ export default function InscriptionPage() {
         <p className="text-sm text-archive-500 text-center mb-6">
           Un identifiant et un mot de passe seront générés automatiquement.
         </p>
-        {error && (
-          <div className="bg-red-50 text-red-700 text-sm p-3 rounded-lg mb-4">{error}</div>
-        )}
+        <div role="status" aria-live="assertive" aria-atomic="true" className="mb-3">
+          {error && (
+            <div className="error-banner" id={`${idBase}-error`}>{error}</div>
+          )}
+        </div>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="label">Nom</label>
-            <input className="input" required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
+            <label className="label" htmlFor={`${idBase}-last`}>Nom</label>
+            <input id={`${idBase}-last`} className="input" required autoComplete="family-name" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
           </div>
           <div>
-            <label className="label">Prénom</label>
-            <input className="input" required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
+            <label className="label" htmlFor={`${idBase}-first`}>Prénom</label>
+            <input id={`${idBase}-first`} className="input" required autoComplete="given-name" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
           </div>
           <div>
-            <label className="label">Numéro de téléphone</label>
-            <input className="input" required type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+229 97 00 00 00" />
+            <label className="label" htmlFor={`${idBase}-phone`}>Numéro de téléphone</label>
+            <input id={`${idBase}-phone`} className="input" required type="tel" autoComplete="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+229 97 00 00 00" />
             <p className="text-xs text-archive-500 mt-1">Ce numéro doit être unique.</p>
           </div>
           <button type="submit" disabled={loading} className="btn-primary w-full">

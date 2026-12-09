@@ -24,8 +24,9 @@ const config: Config = {
         },
         gold: {
           400: "#d4a853",
-          500: "#c49a3c",
-          600: "#a67c2e",
+          500: "#b8892f",
+          600: "#8f6a1f",
+          700: "#6f5218",
         },
       },
       fontFamily: {

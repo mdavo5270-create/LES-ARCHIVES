@@ -11,7 +11,9 @@
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "test:a11y": "node scripts/a11y-smoke.mjs",
+    "test": "node scripts/a11y-smoke.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.1.0",
