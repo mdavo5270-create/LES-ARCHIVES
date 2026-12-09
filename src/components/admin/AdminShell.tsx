@@ -33,6 +33,8 @@ interface AdminInfo {
   firstName: string;
   lastName: string;
   adminRoleLabel: string;
+  panelTitle: string;
+  homeHref: string;
   twoFactorEnabled: boolean;
   permissions: string[];
 }
@@ -47,11 +49,14 @@ interface NavGroup {
   }[];
 }
 
+/** href dynamique pour le tableau de bord (remplacé par homeHref du rôle). */
+const DASHBOARD_HREF_PLACEHOLDER = "__HOME__";
+
 const NAV_GROUPS: NavGroup[] = [
   {
     title: "Général",
     items: [
-      { href: "/vault-9k4m7x2p8q3z", label: "Tableau de bord", perm: "dashboard.view", icon: LayoutDashboard },
+      { href: DASHBOARD_HREF_PLACEHOLDER, label: "Tableau de bord", perm: "dashboard.view", icon: LayoutDashboard },
     ],
   },
   {
@@ -171,14 +176,17 @@ export function AdminShell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const homeHref = admin.homeHref || "/vault-9k4m7x2p8q3z";
+  const panelTitle = admin.panelTitle || "Console Administration";
+
   const SidebarContent = (
     <div className="flex flex-col h-full bg-slate-950 text-slate-200 w-64 shrink-0 border-r border-slate-800">
       <div className="px-5 py-5 border-b border-slate-800">
         <div className="flex items-center justify-between">
           <div>
             <p className="font-serif text-lg tracking-wide text-white">LES ARCHIVES</p>
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-amber-400">
-              Console Administration
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-amber-400 whitespace-nowrap">
+              {panelTitle}
             </p>
           </div>
           <button
@@ -206,15 +214,17 @@ export function AdminShell({
               <div className="space-y-0.5">
                 {visibleItems.map((item) => {
                   const Icon = item.icon;
-                  const baseHref = item.href.split("?")[0];
+                  const resolvedHref =
+                    item.href === DASHBOARD_HREF_PLACEHOLDER ? homeHref : item.href;
+                  const baseHref = resolvedHref.split("?")[0];
                   const active =
-                    baseHref === "/vault-9k4m7x2p8q3z"
-                      ? pathname === "/vault-9k4m7x2p8q3z"
+                    baseHref === homeHref || baseHref === "/vault-9k4m7x2p8q3z"
+                      ? pathname === baseHref || pathname === homeHref
                       : pathname === baseHref || pathname.startsWith(baseHref + "/");
                   return (
                     <Link
                       key={item.href}
-                      href={item.href}
+                      href={resolvedHref}
                       onClick={() => setSidebarOpen(false)}
                       className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition ${
                         active
