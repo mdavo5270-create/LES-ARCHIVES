@@ -1,12 +1,13 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useId, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ShieldCheck, Lock } from "lucide-react";
 
 function AdminLoginForm() {
   const router = useRouter();
+  const idBase = useId();
   const searchParams = useSearchParams();
   const expired = searchParams.get("expired") === "1";
 
@@ -87,63 +88,73 @@ function AdminLoginForm() {
           </div>
         )}
 
-        {error && (
-          <div className="mb-4 bg-red-500/10 border border-red-500/30 text-red-300 text-xs p-3 rounded-lg">
-            {error}
-          </div>
-        )}
+        <div role="status" aria-live="assertive" aria-atomic="true" className="mb-3 min-h-[1rem]">
+          {error && (
+            <div className="bg-red-500/10 border border-red-500/30 text-red-200 text-xs p-3 rounded-xl" id={`${idBase}-error`}>
+              {error}
+            </div>
+          )}
+        </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-slate-200 mb-1.5" htmlFor={`${idBase}-id`}>
               Identifiant admin
             </label>
             <input
+              id={`${idBase}-id`}
               type="text"
               required
               disabled={requires2FA}
               autoComplete="username"
-              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white min-h-[44px] focus:outline-none focus:ring-2 focus:ring-amber-500"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value.toUpperCase())}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? `${idBase}-error` : undefined}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-slate-200 mb-1.5" htmlFor={`${idBase}-pw`}>
               Mot de passe
             </label>
             <input
+              id={`${idBase}-pw`}
               type="password"
               required
               disabled={requires2FA}
               autoComplete="current-password"
-              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white min-h-[44px] focus:outline-none focus:ring-2 focus:ring-amber-500"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              aria-invalid={Boolean(error)}
             />
           </div>
 
           {requires2FA && (
             <div className="space-y-2">
-              <label className="block text-xs font-medium text-amber-300 mb-1.5">
+              <label className="block text-xs font-medium text-amber-300 mb-1.5" htmlFor={`${idBase}-otp`}>
                 {mfaMethod === "telegram"
                   ? "Code reçu sur Telegram (6 chiffres)"
                   : "Code Authenticator (6 chiffres)"}
               </label>
               {mfaHint && (
-                <p className="text-[11px] text-slate-400 leading-relaxed">{mfaHint}</p>
+                <p className="text-[11px] text-slate-400 leading-relaxed" id={`${idBase}-hint`}>{mfaHint}</p>
               )}
               <input
+                id={`${idBase}-otp`}
                 type="text"
                 inputMode="numeric"
                 maxLength={6}
                 required
                 autoFocus
-                className="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-amber-500/60 text-white font-mono text-center tracking-widest text-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                autoComplete="one-time-code"
+                className="w-full px-3.5 py-3 rounded-xl bg-slate-950 border border-amber-500/60 text-white font-mono text-center tracking-widest text-lg min-h-[48px] focus:outline-none focus:ring-2 focus:ring-amber-500"
                 placeholder="000000"
                 value={totpCode}
                 onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
+                aria-describedby={mfaHint ? `${idBase}-hint` : undefined}
               />
             </div>
           )}
@@ -151,7 +162,8 @@ function AdminLoginForm() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 px-4 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm transition disabled:opacity-50 inline-flex items-center justify-center gap-2"
+            aria-busy={loading}
+            className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-sm transition disabled:opacity-50 inline-flex items-center justify-center gap-2 min-h-[48px]"
           >
             <Lock className="w-4 h-4" />
             {loading

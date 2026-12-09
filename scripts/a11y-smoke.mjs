@@ -99,5 +99,32 @@ console.log("\n=== LES ARCHIVES — tests a11y / modernité ===\n");
   else fail("FAQ absente");
 }
 
+
+// 8. Admin shell a11y
+{
+  const shell = read("src/components/admin/AdminShell.tsx");
+  if (shell.includes('id="contenu-principal"')) ok('Admin main id="contenu-principal"');
+  else fail('contenu-principal manquant');
+  if (shell.includes("aria-current")) ok("aria-current sur liens actifs admin");
+  else fail("aria-current manquant AdminShell");
+  if (shell.includes("aria-modal") || shell.includes('role="dialog"'))
+    ok("Drawer mobile admin dialog/modal");
+  else fail("dialog mobile admin manquant");
+  if (shell.includes("Escape")) ok("Escape ferme le menu admin");
+  else fail("Escape admin manquant");
+  if (shell.includes("aria-expanded")) ok("aria-expanded menu admin");
+  else fail("aria-expanded admin manquant");
+}
+
+// 9. Admin login
+{
+  const login = read("src/app/vault-9k4m7x2p8q3z/connexion/page.tsx");
+  if (login.includes("htmlFor") || login.includes("htmlFor="))
+    ok("Labels liés connexion admin");
+  else fail("htmlFor admin login manquant");
+  if (login.includes("aria-live")) ok("aria-live erreurs admin login");
+  else fail("aria-live admin login manquant");
+}
+
 console.log(`\nRésultat : ${passed} OK, ${failed} échec(s)\n`);
 process.exit(failed > 0 ? 1 : 0);
