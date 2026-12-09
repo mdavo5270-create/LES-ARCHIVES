@@ -43,6 +43,14 @@ export const ALL_PERMISSIONS: AdminPermission[] = [
   "backups.manage",
 ];
 
+/** Permissions réservées exclusivement au Super Administrateur. */
+export const SUPER_ONLY_PERMISSIONS: AdminPermission[] = [
+  "admins.manage",
+  "security.manage",
+  "settings.manage",
+  "backups.manage",
+];
+
 export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
   SUPER_ADMIN: "Super administrateur",
   ADMIN: "Administrateur",
@@ -51,6 +59,13 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
   SUPPORT_AGENT: "Support client",
 };
 
+/**
+ * Hiérarchie claire :
+ * - SUPER_ADMIN : tout (équipe, config plateforme, sécurité, backups)
+ * - ADMIN : opérations quotidiennes (users, contenu, finance, support…)
+ *   sans jamais gérer les autres admins ni la config globale
+ * - Rôles métier : périmètres étroits
+ */
 export const ROLE_DEFAULT_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
   SUPER_ADMIN: ALL_PERMISSIONS,
   ADMIN: [
@@ -69,7 +84,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
     "support.view",
     "support.manage",
     "audit.view",
-    "settings.manage",
+    // PAS : admins.manage, settings.manage, security.manage, backups.manage
   ],
   FINANCE_MANAGER: [
     "dashboard.view",
@@ -112,6 +127,10 @@ export function getEffectivePermissions(
         set.add(p as AdminPermission);
       }
     }
+  }
+  // Impossible d'élever un non-Super vers les droits Super, même via permissions custom.
+  for (const p of SUPER_ONLY_PERMISSIONS) {
+    set.delete(p);
   }
   return set;
 }

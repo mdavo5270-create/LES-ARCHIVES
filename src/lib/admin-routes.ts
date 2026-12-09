@@ -21,15 +21,15 @@ export const ROLE_PANEL_TITLE: Record<AdminRole, string> = {
 
 /**
  * Préfixes d'URL autorisés (sous ADMIN_BASE) pour chaque rôle.
- * Un agent finance ne peut pas ouvrir les pages super-admin même en collant l'URL.
- * securite est accessible à tous (2FA perso).
+ * SUPER_ADMIN court-circuite (accès total).
+ * ADMIN = opérations, sans pages Super (admins, parametres, backups).
+ * securite (2FA perso) est accessible à tous via COMMON.
  */
 const COMMON = ["/administration/securite", "/connexion", "/recuperation"];
 
 export const ROLE_ALLOWED_PREFIXES: Record<AdminRole, string[]> = {
   SUPER_ADMIN: ["/"],
   ADMIN: [
-    "/",
     "/utilisateurs",
     "/templates",
     "/categories",
@@ -43,10 +43,9 @@ export const ROLE_ALLOWED_PREFIXES: Record<AdminRole, string[]> = {
     "/communication",
     "/assistance",
     "/administration/journaux",
-    "/administration/securite",
-    "/parametres",
-    "/connexion",
-    "/recuperation",
+    // PAS /administration/administrateurs (Super only)
+    // PAS /parametres (Super only)
+    ...COMMON,
   ],
   FINANCE_MANAGER: [
     "/p/finance",
@@ -99,14 +98,19 @@ export function isAdminPathAllowed(
   let sub = pathname.slice(ADMIN_BASE.length) || "/";
   if (!sub.startsWith("/")) sub = `/${sub}`;
 
-  // Accueil racine réservé SUPER_ADMIN + ADMIN
+  // Accueil racine : SUPER (déjà return) + ADMIN uniquement
   if (sub === "/" || sub === "") {
     return r === "ADMIN";
   }
 
   const allowed = ROLE_ALLOWED_PREFIXES[r];
   return allowed.some((prefix) => {
-    if (prefix === "/") return true;
-    return sub === prefix || sub.startsWith(prefix + "/") || sub.startsWith(prefix + "?");
+    // Ne jamais traiter "/" comme un wildcard pour les non-Super
+    if (prefix === "/") return false;
+    return (
+      sub === prefix ||
+      sub.startsWith(prefix + "/") ||
+      sub.startsWith(prefix + "?")
+    );
   });
 }
