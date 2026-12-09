@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentAdmin } from "@/lib/auth";
+import { getAdminHome } from "@/lib/admin-routes";
 import { prisma } from "@/lib/prisma";
 import { formatCredits, formatFcfa } from "@/lib/utils";
 
@@ -49,6 +50,10 @@ function SimpleBarChart({
 export default async function AdminDashboard() {
   const admin = await getCurrentAdmin();
   if (!admin) redirect("/vault-9k4m7x2p8q3z/connexion");
+  // Tableau de bord global = SUPER_ADMIN / ADMIN seulement
+  if (admin.adminRole !== "SUPER_ADMIN" && admin.adminRole !== "ADMIN") {
+    redirect(getAdminHome(admin.adminRole));
+  }
 
   const now = new Date();
   const fourteenDaysAgo = new Date(now.getTime() - 13 * 24 * 60 * 60 * 1000);
@@ -122,7 +127,6 @@ export default async function AdminDashboard() {
       : [];
   const tplMap = new Map(templateNames.map((t) => [t.id, t.name]));
 
-  // Revenus journaliers (7 derniers jours)
   const dailyRevenueMap = new Map<string, number>();
   const dailySignupMap = new Map<string, number>();
   for (let i = 6; i >= 0; i--) {
@@ -145,7 +149,6 @@ export default async function AdminDashboard() {
     }
   }
 
-  // Revenus mensuels (6 derniers mois)
   const monthlyRevenueMap = new Map<string, number>();
   for (let i = 5; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
@@ -180,7 +183,7 @@ export default async function AdminDashboard() {
     },
     { label: "Templates publiés", value: String(templatesCount), href: "/vault-9k4m7x2p8q3z/templates" },
     {
-      label: "Achats temporaires (24h)",
+      label: "Achats temporaires",
       value: String(tempPurchasesCount),
       href: "/vault-9k4m7x2p8q3z/achats?type=TEMPORARY",
     },
@@ -198,7 +201,7 @@ export default async function AdminDashboard() {
         <div>
           <h1 className="text-2xl font-serif text-slate-900">Tableau de bord</h1>
           <p className="text-xs text-slate-500">
-            Vue d&apos;ensemble commerciale, financière et technique de LES ARCHIVES.
+            Vue d'ensemble réservée aux administrateurs généraux (SUPER_ADMIN / ADMIN).
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -217,7 +220,6 @@ export default async function AdminDashboard() {
         </div>
       </div>
 
-      {/* 9 KPIs */}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {kpis.map((k) => (
           <Link
@@ -231,7 +233,6 @@ export default async function AdminDashboard() {
         ))}
       </div>
 
-      {/* Graphiques */}
       <div className="grid lg:grid-cols-2 gap-6">
         <SimpleBarChart
           title="Revenus journaliers (7 derniers jours)"
