@@ -1,6 +1,8 @@
 import { prisma } from "./prisma";
 import { NotificationType } from "@prisma/client";
 import { getTelegramConfig, sendTelegramMessage } from "./telegram";
+import { getTelegramPrefs, prefAllows } from "./telegram-prefs";
+import { notifyAllAdmins } from "./telegram-admin";
 
 export async function createNotification(
   userId: string,
@@ -34,16 +36,18 @@ export async function createNotification(
     ]);
 
     if (user?.telegramChatId && tg.enabled && tg.botToken) {
+      const prefs = await getTelegramPrefs(userId);
+      const globalOn =
+        params.type === "RECHARGE"
+          ? tg.autoNotifyRecharge
+          : params.type === "PURCHASE"
+          ? tg.autoNotifyPurchase
+          : params.type === "ASSISTANCE"
+          ? tg.autoNotifySupport
+          : true;
       const shouldSend =
         params.forceTelegram ||
-        (user.telegramEnabled &&
-          (params.type === "RECHARGE"
-            ? tg.autoNotifyRecharge
-            : params.type === "PURCHASE"
-            ? tg.autoNotifyPurchase
-            : params.type === "ASSISTANCE"
-            ? tg.autoNotifySupport
-            : true));
+        (user.telegramEnabled && globalOn && prefAllows(params.type, prefs));
 
       if (shouldSend) {
         const text =
@@ -65,28 +69,7 @@ export async function createNotification(
 
 export async function notifyAdminsTelegram(message: string) {
   try {
-    const tg = await getTelegramConfig();
-    if (!tg.enabled || !tg.botToken) return;
-
-    const admins = await prisma.user.findMany({
-      where: {
-        role: "ADMIN",
-        isBlocked: false,
-        telegramChatId: { not: null },
-        telegramEnabled: true,
-      },
-      select: { id: true, telegramChatId: true },
-    });
-
-    for (const a of admins) {
-      if (a.telegramChatId) {
-        await sendTelegramMessage({
-          chatId: a.telegramChatId,
-          userId: a.id,
-          message,
-        });
-      }
-    }
+    await notifyAllAdmins(message);
   } catch (err) {
     console.error("[Notify Admins Telegram]", err);
   }

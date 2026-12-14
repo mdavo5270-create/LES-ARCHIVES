@@ -29,6 +29,14 @@ import {
   getPaymentInstructions,
 } from "./settings";
 import { createNotification, notifyAdminsTelegram } from "./notifications";
+import {
+  PREF_KEYS,
+  PREF_LABELS,
+  getTelegramPrefs,
+  isPrefKey,
+  setAllTelegramPrefs,
+  toggleTelegramPref,
+} from "./telegram-prefs";
 import { normalizePhone } from "./utils";
 import { paymentReferenceKey } from "./payment-reference";
 import type { TemplateField, TemplateLayout } from "@/types";
@@ -117,8 +125,31 @@ function mainMenuMarkup() {
         { text: "🗂️ Mes documents PDF", callback_data: "menu:mydocs" },
         { text: "🆘 Support", callback_data: "menu:support" },
       ],
+      [{ text: "🔔 Notifications", callback_data: "menu:notifs" }],
     ],
   };
+}
+
+async function sendNotifMenu(chatId: string, userId: string) {
+  const prefs = await getTelegramPrefs(userId);
+  const rows = PREF_KEYS.map((k) => [
+    {
+      text: `${prefs[k] ? "✅" : "⬜"} ${PREF_LABELS[k]}`,
+      callback_data: `notif:${k}`,
+    },
+  ]);
+  rows.push([
+    { text: "Tout activer", callback_data: "notif:allon" },
+    { text: "Tout couper", callback_data: "notif:alloff" },
+  ]);
+  rows.push([{ text: "⬅️ Menu principal", callback_data: "menu:home" }]);
+  await sendTelegramMessage({
+    chatId,
+    userId,
+    message:
+      "<b>Notifications du bot</b>\nChoisissez ce que vous voulez recevoir. Les messages de sécurité (blocage, mot de passe) passent toujours.",
+    replyMarkup: { inline_keyboard: rows },
+  });
 }
 
 function unlinkedMenuMarkup() {
@@ -826,7 +857,9 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       user?.isBlocked &&
       data !== "menu:support" &&
       data !== "auth:logout" &&
-      !data.startsWith("sup:")
+      !data.startsWith("sup:") &&
+      data !== "menu:notifs" &&
+      !data.startsWith("notif:")
     ) {
       await sendTelegramMessage({
         chatId,
@@ -889,6 +922,19 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
     }
     if (data.startsWith("tpl:")) {
       await showTemplateDetail(chatId, data.slice(4), user?.id);
+      return;
+    }
+    if (data === "menu:notifs" || data.startsWith("notif:")) {
+      if (!user) {
+        await sendMainMenu(chatId);
+        return;
+      }
+      if (data === "notif:allon") await setAllTelegramPrefs(user.id, true);
+      else if (data === "notif:alloff") await setAllTelegramPrefs(user.id, false);
+      else if (data.startsWith("notif:") && isPrefKey(data.slice(6))) {
+        await toggleTelegramPref(user.id, data.slice(6));
+      }
+      await sendNotifMenu(chatId, user.id);
       return;
     }
     if (data === "menu:support") {
@@ -1316,7 +1362,8 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
   if (linkedUser?.isBlocked) {
     const blockedState = await getState(chatId);
     const writingSupport = blockedState?.step === "SUPPORT_MSG";
-    const supportCmd = text === "/support" || text === "/annuler";
+    const supportCmd =
+      text === "/support" || text === "/annuler" || text === "/notifications" || text === "/notif";
     if (!writingSupport && !supportCmd) {
       await sendTelegramMessage({
         chatId,
@@ -1387,6 +1434,10 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
     });
     return;
   }
+  if ((text === "/notifications" || text === "/notif") && linkedUser) {
+    await sendNotifMenu(chatId, linkedUser.id);
+    return;
+  }
   if (text === "/stop" && linkedUser) {
     await prisma.user.update({
       where: { id: linkedUser.id },
@@ -1416,7 +1467,7 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       chatId,
       userId: linkedUser?.id,
       message:
-        "<b>Aide LES ARCHIVES</b>\n/menu — Menu\n/connexion — Se connecter\n/compte — Mon profil\n/solde — Solde\n/historique — Transactions\n/recharger — Recharger\n/catalogue — Catalogue\n/favoris — Favoris\n/templates — Mes accès\n/documents — Mes PDF\n/support — Support\n/site — Lien du site\n/stop / /activer — Notifications\n/annuler — Annuler la saisie",
+        "<b>Aide LES ARCHIVES</b>\n/menu — Menu\n/connexion — Se connecter\n/compte — Mon profil\n/solde — Solde\n/historique — Transactions\n/recharger — Recharger\n/catalogue — Catalogue\n/favoris — Favoris\n/templates — Mes accès\n/documents — Mes PDF\n/support — Support\n/site — Lien du site\n/notifications — Choisir les alertes\n/stop / /activer — Tout couper / tout reprendre\n/annuler — Annuler la saisie",
     });
     return;
   }
