@@ -112,6 +112,12 @@ export default async function MonComptePage() {
         >
           Support client
         </Link>
+        <Link
+          href="/mon-compte/proposer"
+          className="px-4 py-1.5 rounded-full bg-white border border-archive-200 text-sm hover:bg-archive-50 transition-colors"
+        >
+          Proposer un document
+        </Link>
       </div>
 
       {/* Portefeuille */}

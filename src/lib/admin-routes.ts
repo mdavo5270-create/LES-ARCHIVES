@@ -32,6 +32,7 @@ export const ROLE_ALLOWED_PREFIXES: Record<AdminRole, string[]> = {
   ADMIN: [
     "/utilisateurs",
     "/templates",
+    "/propositions",
     "/categories",
     "/finances",
     "/recharges",
@@ -62,6 +63,7 @@ export const ROLE_ALLOWED_PREFIXES: Record<AdminRole, string[]> = {
   CONTENT_MANAGER: [
     "/p/contenu",
     "/templates",
+    "/propositions",
     "/categories",
     "/documents",
     ...COMMON,

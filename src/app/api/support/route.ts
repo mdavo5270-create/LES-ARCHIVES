@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUserIncludingBlocked } from "@/lib/auth";
+import { isUserClosed, accountClosedMessage } from "@/lib/account-ban";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, TOO_MANY } from "@/lib/rate-limit";
 
@@ -16,8 +17,11 @@ const schema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUserIncludingBlocked();
   if (!user) return NextResponse.json({ error: "Non authentifié" }, { status: 401 });
+  if (await isUserClosed(user.id)) {
+    return NextResponse.json({ error: accountClosedMessage() }, { status: 403 });
+  }
   if (!(await rateLimit("support", user.id, 10, 60 * 60 * 1000))) {
     return NextResponse.json(TOO_MANY, { status: 429 });
   }

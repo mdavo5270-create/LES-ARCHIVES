@@ -23,7 +23,7 @@ export default function ConnexionPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Identifiant ou mot de passe incorrect");
-      router.push("/mon-compte");
+      router.push(data.supportOnly ? "/mon-compte/support" : "/mon-compte");
       router.refresh();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Erreur de connexion");

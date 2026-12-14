@@ -213,6 +213,29 @@ export const getCurrentUser = cache(async () => {
   return user;
 });
 
+/** Session valide même si le compte est bloqué (support uniquement). */
+export const getCurrentUserIncludingBlocked = cache(async () => {
+  const session = await getSession();
+  if (!session) return null;
+  const user = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: {
+      id: true,
+      identifier: true,
+      firstName: true,
+      lastName: true,
+      phone: true,
+      role: true,
+      credits: true,
+      isBlocked: true,
+      tokenVersion: true,
+    },
+  });
+  if (!user) return null;
+  if ((session.tv ?? 0) !== user.tokenVersion) return null;
+  return user;
+});
+
 export const getCurrentAdmin = cache(async () => {
   const session = await getAdminSession();
   if (!session) return null;

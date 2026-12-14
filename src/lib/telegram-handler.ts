@@ -822,7 +822,12 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
 
     const user = await prisma.user.findFirst({ where: { telegramChatId: chatId } });
 
-    if (user?.isBlocked && data !== "menu:support" && data !== "auth:logout") {
+    if (
+      user?.isBlocked &&
+      data !== "menu:support" &&
+      data !== "auth:logout" &&
+      !data.startsWith("sup:")
+    ) {
       await sendTelegramMessage({
         chatId,
         userId: user.id,
@@ -1202,8 +1207,11 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
         await sendTelegramMessage({
           chatId,
           userId: user.id,
-          replyMarkup: { remove_keyboard: true },
-          message: "⛔ Ce compte est actuellement bloqué par l'administration.",
+          replyMarkup: {
+            inline_keyboard: [[{ text: "🆘 Contacter le support", callback_data: "menu:support" }]],
+          },
+          message:
+            "⛔ Ce compte est bloqué. Le support reste ouvert : appuyez sur le bouton, choisissez un sujet, puis écrivez votre message.",
         });
         return;
       }
@@ -1306,16 +1314,21 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
   });
 
   if (linkedUser?.isBlocked) {
-    await sendTelegramMessage({
-      chatId,
-      userId: linkedUser.id,
-      message:
-        "⛔ <b>Compte bloqué</b>\nVotre compte LES ARCHIVES est actuellement bloqué par l'administration. Contactez le support.",
-      replyMarkup: {
-        inline_keyboard: [[{ text: "🆘 Contacter le support", callback_data: "menu:support" }]],
-      },
-    });
-    return;
+    const blockedState = await getState(chatId);
+    const writingSupport = blockedState?.step === "SUPPORT_MSG";
+    const supportCmd = text === "/support" || text === "/annuler";
+    if (!writingSupport && !supportCmd) {
+      await sendTelegramMessage({
+        chatId,
+        userId: linkedUser.id,
+        message:
+          "⛔ <b>Compte bloqué</b>\nLe catalogue et les achats sont suspendus. Vous pouvez quand même écrire au support : choisissez un sujet, puis envoyez votre message.",
+        replyMarkup: {
+          inline_keyboard: [[{ text: "🆘 Contacter le support", callback_data: "menu:support" }]],
+        },
+      });
+      return;
+    }
   }
 
   if (directIdMatch && !linkedUser) {

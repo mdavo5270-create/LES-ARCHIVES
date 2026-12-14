@@ -39,6 +39,7 @@ export default function UserSupportPage() {
       <h1 className="text-2xl font-serif mb-2">Service client &amp; Support</h1>
       <p className="text-sm text-archive-600 mb-6">
         Signalez un problème de paiement, de génération PDF, une réclamation ou posez une question.
+        Un compte bloqué peut encore envoyer ce formulaire : seul le catalogue est suspendu.
       </p>
 
       {sent ? (

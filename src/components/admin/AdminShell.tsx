@@ -72,6 +72,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/vault-9k4m7x2p8q3z/templates", label: "Tous les templates", perm: "templates.view", icon: FileText },
       { href: "/vault-9k4m7x2p8q3z/templates/nouveau", label: "Ajouter un template", perm: "templates.manage", icon: FileText },
       { href: "/vault-9k4m7x2p8q3z/categories", label: "Catégories", perm: "categories.manage", icon: FolderOpen },
+      { href: "/vault-9k4m7x2p8q3z/propositions", label: "Propositions", perm: "templates.manage", icon: FileText },
     ],
   },
   {

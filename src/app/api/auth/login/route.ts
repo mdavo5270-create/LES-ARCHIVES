@@ -69,18 +69,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (user.isBlocked) {
-      const closed = await isUserClosed(user.id);
-      return NextResponse.json(
-        {
-          error: closed
-            ? accountClosedMessage()
-            : "Ce compte a été bloqué. Contactez le support.",
-        },
-        { status: 403 }
-      );
-    }
-
     const valid = await verifyPassword(data.password, user.passwordHash);
     if (!valid) {
       await prisma.auditLog.create({
@@ -100,6 +88,20 @@ export async function POST(req: NextRequest) {
     }
 
     // Les comptes administrateurs doivent passer par l'espace d'administration (2FA, IP, durée de session).
+    if (user.isBlocked) {
+      const closed = await isUserClosed(user.id);
+      if (closed) {
+        return NextResponse.json({ error: accountClosedMessage() }, { status: 403 });
+      }
+      await createSession(user.id, user.identifier, user.role);
+      return NextResponse.json({
+        success: true,
+        supportOnly: true,
+        message:
+          "Compte bloqué : le catalogue est fermé, mais vous pouvez écrire au support.",
+      });
+    }
+
     if (user.role === "ADMIN") {
       return NextResponse.json(
         { error: "Identifiant ou mot de passe incorrect." },
