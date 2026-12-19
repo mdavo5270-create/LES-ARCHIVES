@@ -4,9 +4,9 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getAllowCustomRecharge, getFcfaPerCredit } from "@/lib/settings";
 import { savePrivateFile } from "@/lib/storage";
-import { createNotification, notifyAdminsTelegram } from "@/lib/notifications";
+import { createNotification } from "@/lib/notifications";
+import { notifyPaymentRequest } from "@/lib/telegram-admin";
 import { rateLimit, TOO_MANY } from "@/lib/rate-limit";
-import { escapeHtml } from "@/lib/html";
 import { PROOF_EXT, sniffProofType } from "@/lib/upload-check";
 import { paymentReferenceKey } from "@/lib/payment-reference";
 
@@ -190,9 +190,16 @@ export async function POST(req: NextRequest) {
       link: "/mon-compte/recharger",
     });
 
-    await notifyAdminsTelegram(
-      `🔔 <b>Nouvelle recharge en attente</b>\nClient : <code>${escapeHtml(user.identifier)}</code> (${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)})\nMontant : <b>${amountFcfa.toLocaleString("fr-FR")} FCFA</b> (${credits} cr.)\nRéf : ${escapeHtml(paymentRef || "Preuve jointe")}`
-    );
+    await notifyPaymentRequest({
+      source: "site",
+      rechargeId: recharge.id,
+      identifier: user.identifier,
+      name: `${user.firstName} ${user.lastName}`,
+      amountFcfa,
+      credits,
+      paymentRef,
+      proofKey: proofUrl,
+    });
 
     return NextResponse.json({
       success: true,

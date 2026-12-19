@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { getSetting, setSetting } from "./settings";
+import { escapeHtml } from "./html";
 
 export function getAdminBotToken(): string {
   return process.env.TELEGRAM_ADMIN_BOT_TOKEN?.trim() || "";
@@ -118,6 +119,85 @@ export async function sendAdminTelegramMessage(params: {
     return { ok: true, messageId };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : "Erreur réseau" };
+  }
+}
+
+export async function notifyPaymentRequest(params: {
+  source: "site" | "telegram";
+  rechargeId: string;
+  identifier: string;
+  name: string;
+  amountFcfa: number;
+  credits: number;
+  paymentRef?: string | null;
+  proofKey?: string | null;
+}) {
+  const message = [
+    "💳 <b>Demande de paiement</b>",
+    `Origine : ${params.source === "telegram" ? "bot utilisateur" : "site"}`,
+    `Client : <code>${escapeHtml(params.identifier)}</code> ${escapeHtml(params.name)}`,
+    `Montant : <b>${params.amountFcfa.toLocaleString("fr-FR")} FCFA</b> (${params.credits} crédits)`,
+    `Référence : ${escapeHtml(params.paymentRef || "preuve jointe")}`,
+    `ID : <code>${params.rechargeId}</code>`,
+    `/valider ${params.rechargeId}`,
+    `/rejeter ${params.rechargeId}`,
+  ].join("\n");
+
+  const token = getAdminBotToken();
+  const admins = await prisma.user.findMany({
+    where: { role: "ADMIN", isBlocked: false, telegramAdminChatId: { not: null } },
+    select: { telegramAdminChatId: true },
+  });
+  const chatIds = Array.from(
+    new Set(admins.map((a) => a.telegramAdminChatId).filter(Boolean) as string[])
+  );
+  if (!token || chatIds.length === 0) {
+    console.error(
+      "[PaymentAlert] bot admin injoignable",
+      !token ? "token absent" : "aucun admin lié"
+    );
+    return;
+  }
+
+  await Promise.allSettled(chatIds.map((chatId) => sendAdminTelegramMessage({ chatId, message })));
+
+  if (!params.proofKey) return;
+  const { readPrivateFile } = await import("./storage");
+  const buf = await readPrivateFile(params.proofKey);
+  if (!buf) return;
+  const filename = params.proofKey.split("/").pop() || "preuve";
+  await Promise.allSettled(
+    chatIds.map((chatId) =>
+      sendAdminDocument({
+        chatId,
+        filename,
+        buffer: buf,
+        caption: `Preuve · ${params.identifier} · ${params.rechargeId}`,
+      })
+    )
+  );
+}
+
+async function sendAdminDocument(params: {
+  chatId: string;
+  filename: string;
+  buffer: Buffer;
+  caption: string;
+}) {
+  const token = getAdminBotToken();
+  if (!token) return;
+  const form = new FormData();
+  form.set("chat_id", params.chatId);
+  form.set("caption", params.caption);
+  form.set("document", new Blob([new Uint8Array(params.buffer)]), params.filename);
+  const res = await fetch(`https://api.telegram.org/bot${token}/sendDocument`, {
+    method: "POST",
+    body: form,
+  });
+  const data = await res.json().catch(() => ({}));
+  const messageId = typeof data.result?.message_id === "number" ? data.result.message_id : undefined;
+  if (messageId != null) {
+    await rememberAdminMessageId(params.chatId, messageId).catch(() => null);
   }
 }
 

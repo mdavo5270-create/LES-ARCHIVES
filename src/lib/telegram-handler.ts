@@ -29,6 +29,7 @@ import {
   getPaymentInstructions,
 } from "./settings";
 import { createNotification, notifyAdminsTelegram } from "./notifications";
+import { notifyPaymentRequest } from "./telegram-admin";
 import {
   PREF_KEYS,
   PREF_LABELS,
@@ -931,8 +932,9 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
       }
       if (data === "notif:allon") await setAllTelegramPrefs(user.id, true);
       else if (data === "notif:alloff") await setAllTelegramPrefs(user.id, false);
-      else if (data.startsWith("notif:") && isPrefKey(data.slice(6))) {
-        await toggleTelegramPref(user.id, data.slice(6));
+      else if (data.startsWith("notif:")) {
+        const pref = data.slice(6);
+        if (isPrefKey(pref)) await toggleTelegramPref(user.id, pref);
       }
       await sendNotifMenu(chatId, user.id);
       return;
@@ -1862,9 +1864,16 @@ export async function processTelegramUpdate(update: TelegramUpdate) {
         },
       });
 
-      await notifyAdminsTelegram(
-        `🔔 <b>Nouvelle recharge en attente (Telegram)</b>\nClient : <code>${escapeHtml(linkedUser.identifier)}</code> (${escapeHtml(linkedUser.firstName)})\nMontant : <b>${amountFcfa.toLocaleString("fr-FR")} FCFA</b> (${credits} cr.)\nRéf : ${escapeHtml(paymentRef || "Preuve jointe")}\nID : <code>${recharge.id}</code>`
-      );
+      await notifyPaymentRequest({
+        source: "telegram",
+        rechargeId: recharge.id,
+        identifier: linkedUser.identifier,
+        name: `${linkedUser.firstName} ${linkedUser.lastName}`,
+        amountFcfa,
+        credits,
+        paymentRef,
+        proofKey: proofUrl,
+      });
 
       await sendTelegramMessage({
         chatId,
