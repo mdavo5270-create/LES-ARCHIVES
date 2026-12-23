@@ -3,6 +3,7 @@ import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getActiveVipSiteBySlug } from "@/lib/vip";
+import { VipLogoutButton } from "../VipLogoutButton";
 
 export const dynamic = "force-dynamic";
 
@@ -34,9 +35,12 @@ export default async function VipTemplatesPage({
             <p className="text-[10px] uppercase tracking-widest text-gold-400">Espace VIP</p>
             <h1 className="font-serif text-xl">{site.name}</h1>
           </div>
-          <p className="text-sm text-archive-200">
-            {user.firstName} · <span className="font-mono">{user.identifier}</span> · Accès libre
-          </p>
+          <div className="flex flex-wrap items-center gap-3 text-sm text-archive-200">
+            <p>
+              {user.firstName} · <span className="font-mono">{user.identifier}</span> · Accès libre
+            </p>
+<VipLogoutButton slug={site.slug} />
+          </div>
         </div>
       </header>
       <main className="max-w-6xl mx-auto px-4 py-8">

@@ -102,6 +102,16 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (user.vipSiteId) {
+      return NextResponse.json(
+        {
+          error:
+            "Compte VIP : utilisez l'URL de votre espace dédié (/v/…), pas la connexion publique.",
+        },
+        { status: 403 }
+      );
+    }
+
     if (user.role === "ADMIN") {
       return NextResponse.json(
         { error: "Identifiant ou mot de passe incorrect." },
