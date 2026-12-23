@@ -7,6 +7,7 @@ import {
   generateUniqueIdentifier,
 } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getVipCredentialsStore, saveVipCredential } from "@/lib/vip-credentials";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export async function GET(
   const admin = await requireAdminPermission("vip.manage");
   if (!admin) return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
   const { id } = await params;
+  const creds = await getVipCredentialsStore();
   const users = await prisma.user.findMany({
     where: { vipSiteId: id },
     select: {
@@ -30,7 +32,14 @@ export async function GET(
     },
     orderBy: { createdAt: "desc" },
   });
-  return NextResponse.json({ users });
+  return NextResponse.json({
+    users: users.map((u) => ({
+      ...u,
+      lastLoginAt: u.lastLoginAt?.toISOString() || null,
+      createdAt: u.createdAt.toISOString(),
+      password: creds[u.id]?.password || null,
+    })),
+  });
 }
 
 const createSchema = z.object({
@@ -39,6 +48,7 @@ const createSchema = z.object({
   count: z.number().int().min(1).max(20).optional(),
 });
 
+/** Comptes supplémentaires sur un site déjà existant. */
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -53,8 +63,13 @@ export async function POST(
     const body = await req.json();
     const data = createSchema.parse(body);
     const n = data.count ?? 1;
-    const created: { identifier: string; password: string; firstName: string; lastName: string }[] =
-      [];
+    const created: {
+      id: string;
+      identifier: string;
+      password: string;
+      firstName: string;
+      lastName: string;
+    }[] = [];
 
     for (let i = 0; i < n; i++) {
       const identifier = await generateUniqueIdentifier("VIP");
@@ -63,7 +78,7 @@ export async function POST(
       const phone = `vip-${site.slug}-${identifier.toLowerCase()}`;
       const firstName = n === 1 ? data.firstName.trim() : `${data.firstName.trim()}${i + 1}`;
       const lastName = data.lastName.trim();
-      await prisma.user.create({
+      const user = await prisma.user.create({
         data: {
           identifier,
           firstName,
@@ -75,7 +90,16 @@ export async function POST(
           credits: 0,
         },
       });
-      created.push({ identifier, password, firstName, lastName });
+      await saveVipCredential({
+        userId: user.id,
+        siteId: site.id,
+        identifier,
+        password,
+        firstName,
+        lastName,
+        updatedAt: new Date().toISOString(),
+      });
+      created.push({ id: user.id, identifier, password, firstName, lastName });
     }
 
     await prisma.auditLog.create({
@@ -91,8 +115,7 @@ export async function POST(
     return NextResponse.json({
       success: true,
       accounts: created,
-      message:
-        "Comptes créés. Transmettez identifiant et mot de passe de façon sécurisée. Ils ne seront plus réaffichés.",
+      message: "Comptes créés. Identifiants enregistrés et visibles dans ce panel.",
     });
   } catch (e) {
     if (e instanceof z.ZodError) {
