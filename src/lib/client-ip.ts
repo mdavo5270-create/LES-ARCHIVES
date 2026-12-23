@@ -17,6 +17,9 @@ export function getClientIp(headers: Headers): string {
     }
   }
 
+  const cf = headers.get("cf-connecting-ip")?.trim();
+  if (cf) return cf;
+
   const vercel = headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
   if (vercel) return vercel;
 
@@ -29,7 +32,8 @@ export function getClientIp(headers: Headers): string {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    if (parts.length) return parts[parts.length - 1];
+    // Première IP = client d'origine dans la chaîne classique
+    if (parts.length) return parts[0];
   }
 
   return "unknown";

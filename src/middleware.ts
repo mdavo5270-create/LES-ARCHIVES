@@ -17,9 +17,53 @@ const ADMIN_API_PUBLIC = [`${ADMIN_API}/auth/login`, `${ADMIN_API}/auth/recover`
 
 async function ipAllowed(request: NextRequest): Promise<boolean> {
   const allowed = await getEffectiveAdminIpsEdge();
-  if (allowed.length === 0) return process.env.NODE_ENV !== "production";
+  // Liste vide = pas de filtre IP (évite le deadlock en production)
+  if (allowed.length === 0) return true;
   const ip = getClientIp(request.headers);
   return ip !== "unknown" && allowed.includes(ip);
+}
+
+function isAdminAuthOpenPath(pathname: string): boolean {
+  if (
+    pathname === `${ADMIN_API}/auth/login` ||
+    pathname === `${ADMIN_API}/auth/recover` ||
+    pathname === `${ADMIN_API}/auth/logout`
+  ) {
+    return true;
+  }
+  if (
+    pathname === `${ADMIN_BASE}/connexion` ||
+    pathname.startsWith(`${ADMIN_BASE}/connexion/`) ||
+    pathname === `${ADMIN_BASE}/recuperation` ||
+    pathname.startsWith(`${ADMIN_BASE}/recuperation/`)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function ipForbiddenResponse(request: NextRequest, asJson: boolean) {
+  const ip = getClientIp(request.headers);
+  const body =
+    "Accès IP non autorisé.\n\n" +
+    `IP détectée : ${ip}\n\n` +
+    "Autorise cette IP via le bot Telegram @LesArchivesAdminBot :\n" +
+    `/ip add ${ip}\n\n` +
+    "Puis recharge cette page.";
+  if (asJson) {
+    return NextResponse.json(
+      {
+        error: "Accès IP non autorisé",
+        clientIp: ip,
+        hint: `Sur @LesArchivesAdminBot envoie : /ip add ${ip}`,
+      },
+      { status: 403 }
+    );
+  }
+  return new NextResponse(body, {
+    status: 403,
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
 }
 
 type AdminClaims = {
@@ -81,40 +125,43 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname.startsWith(ADMIN_API)) {
-    if (!(await ipAllowed(request))) {
-      return NextResponse.json({ error: "Accès IP non autorisé" }, { status: 403 });
+    // Login / recover / logout restent accessibles même hors liste IP
+    // (sinon impossible d'obtenir le 2FA Telegram ni d'autoriser une nouvelle IP).
+    if (ADMIN_API_PUBLIC.includes(pathname) || isAdminAuthOpenPath(pathname)) {
+      return NextResponse.next();
     }
-    if (ADMIN_API_PUBLIC.includes(pathname)) return NextResponse.next();
 
     const claims = await readAdmin(request);
     if (!claims) {
+      // Sans session : l'IP doit être autorisée pour même tenter d'autres routes API
+      if (!(await ipAllowed(request))) {
+        return ipForbiddenResponse(request, true);
+      }
       return NextResponse.json({ error: "Session expirée" }, { status: 401 });
     }
+    // Session admin valide (2FA déjà passée) : ne plus bloquer sur l'IP
+
     const res = NextResponse.next();
     await refreshCookie(res, claims);
     return res;
   }
 
   if (pathname.startsWith(ADMIN_BASE)) {
-    if (!(await ipAllowed(request))) {
-      return new NextResponse("Accès IP non autorisé", { status: 403 });
-    }
-
-    if (
-      pathname.startsWith(`${ADMIN_BASE}/connexion`) ||
-      pathname.startsWith(`${ADMIN_BASE}/recuperation`)
-    ) {
+    if (isAdminAuthOpenPath(pathname)) {
       return NextResponse.next();
     }
 
     const claims = await readAdmin(request);
     if (!claims) {
+      // Toujours renvoyer vers la connexion (plus de mur 403 opaque).
+      // La 2FA Telegram + le mot de passe restent obligatoires.
       const hadCookie = Boolean(request.cookies.get(ADMIN_COOKIE)?.value);
       const url = new URL(`${ADMIN_BASE}/connexion${hadCookie ? "?expired=1" : ""}`, request.url);
       const res = NextResponse.redirect(url);
       if (hadCookie) res.cookies.delete(ADMIN_COOKIE);
       return res;
     }
+    // Session valide (mot de passe + 2FA) : accès même si l'IP change
 
     // Isolation par rôle : finance / contenu / support ne voient pas la console super-admin
     if (!isAdminPathAllowed(pathname, claims.adminRole)) {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { z } from "zod";
 import { createAdminSession, verifyPassword } from "@/lib/auth";
+import { addAdminIp } from "@/lib/admin-ips";
 import { verifyTotpCode } from "@/lib/totp";
 import { decryptSecret } from "@/lib/secret-box";
 import { getClientIp } from "@/lib/client-ip";
@@ -279,6 +280,11 @@ export async function POST(req: NextRequest) {
         },
       }),
     ]);
+
+    // Enregistre l'IP actuelle pour éviter le deadlock (nouvelle IP mobile / CF).
+    if (ip && ip !== "unknown") {
+      await addAdminIp(ip).catch((err) => console.error("[Admin Login] addAdminIp", err));
+    }
 
     await createAdminSession(user.id, user.identifier, user.adminRole ?? "ADMIN");
 
