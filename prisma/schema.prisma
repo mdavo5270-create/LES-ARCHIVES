@@ -108,6 +108,8 @@ model User {
   totalRecharged      Int        @default(0)
   totalSpent          Int        @default(0)
   lastLoginAt         DateTime?
+  vipSiteId           String?
+  vipSite             VipSite?   @relation(fields: [vipSiteId], references: [id], onDelete: SetNull)
   createdAt           DateTime   @default(now())
   updatedAt           DateTime   @updatedAt
 
@@ -124,6 +126,17 @@ model User {
   @@index([telegramChatId])
   @@index([telegramAdminChatId])
   @@index([role])
+  @@index([vipSiteId])
+}
+
+model VipSite {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  users     User[]
 }
 
 model Category {

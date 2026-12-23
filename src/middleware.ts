@@ -126,7 +126,11 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
-  if (pathname.startsWith("/mon-compte") || pathname.startsWith("/editeur")) {
+  if (
+    pathname.startsWith("/mon-compte") ||
+    pathname.startsWith("/editeur") ||
+    /^\/v\/[^/]+\/templates/.test(pathname)
+  ) {
     const token = request.cookies.get(USER_COOKIE)?.value;
     if (!token) {
       return NextResponse.redirect(new URL("/connexion", request.url));
@@ -145,6 +149,7 @@ export const config = {
   matcher: [
     "/mon-compte/:path*",
     "/editeur/:path*",
+    "/v/:slug/templates/:path*",
     "/vault-9k4m7x2p8q3z/:path*",
     "/api/admin/:path*",
   ],

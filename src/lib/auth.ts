@@ -206,6 +206,8 @@ export const getCurrentUser = cache(async () => {
       isBlocked: true,
       tokenVersion: true,
       createdAt: true,
+      vipSiteId: true,
+      vipSite: { select: { id: true, name: true, slug: true, isActive: true } },
     },
   });
   if (!user || user.isBlocked) return null;

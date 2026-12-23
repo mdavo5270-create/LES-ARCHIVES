@@ -2,6 +2,7 @@ import { prisma } from "./prisma";
 import { Prisma, TransactionType, PurchaseType } from "@prisma/client";
 import { getTemporaryHours } from "./settings";
 import { createNotification } from "./notifications";
+import { userHasVipAccess } from "@/lib/vip";
 
 const TX_OPTIONS = { maxWait: 10000, timeout: 25000 };
 
@@ -350,7 +351,22 @@ export async function hasAccessToTemplate(
     maxGenerations: number | null;
     usedGenerations: number;
   };
+  vip?: boolean;
 }> {
+  if (await userHasVipAccess(userId)) {
+    return {
+      hasAccess: true,
+      vip: true,
+      purchase: {
+        id: `vip:${userId}`,
+        type: "PERMANENT",
+        expiresAt: null,
+        maxGenerations: null,
+        usedGenerations: 0,
+      },
+    };
+  }
+
   const purchases = await prisma.purchase.findMany({
     where: {
       userId,
@@ -406,6 +422,10 @@ export async function consumeTemplateGenerationQuota(
   max?: number;
   remaining: number | null;
 }> {
+  if (await userHasVipAccess(userId)) {
+    return { mode: "PERMANENT", remaining: null };
+  }
+
   return prisma.$transaction(async (tx) => {
     await lockUser(tx, userId);
 

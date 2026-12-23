@@ -63,6 +63,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: "Utilisateurs",
     items: [
       { href: "/vault-9k4m7x2p8q3z/utilisateurs", label: "Liste des utilisateurs", perm: "users.view", icon: Users },
+      { href: "/vault-9k4m7x2p8q3z/vip-sites", label: "Sites VIP", perm: "vip.manage", icon: ShieldCheck },
       { href: "/vault-9k4m7x2p8q3z/utilisateurs?status=blocked", label: "Comptes bloqués", perm: "users.view", icon: Users },
     ],
   },

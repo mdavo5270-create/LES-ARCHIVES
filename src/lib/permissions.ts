@@ -19,7 +19,8 @@ export type AdminPermission =
   | "audit.view"
   | "security.manage"
   | "settings.manage"
-  | "backups.manage";
+  | "backups.manage"
+  | "vip.manage";
 
 export const ALL_PERMISSIONS: AdminPermission[] = [
   "dashboard.view",
@@ -41,6 +42,7 @@ export const ALL_PERMISSIONS: AdminPermission[] = [
   "security.manage",
   "settings.manage",
   "backups.manage",
+  "vip.manage",
 ];
 
 /** Permissions réservées exclusivement au Super Administrateur. */
@@ -49,6 +51,7 @@ export const SUPER_ONLY_PERMISSIONS: AdminPermission[] = [
   "security.manage",
   "settings.manage",
   "backups.manage",
+  "vip.manage",
 ];
 
 export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {

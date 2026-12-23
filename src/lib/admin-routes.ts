@@ -31,6 +31,7 @@ export const ROLE_ALLOWED_PREFIXES: Record<AdminRole, string[]> = {
   SUPER_ADMIN: ["/"],
   ADMIN: [
     "/utilisateurs",
+    "/vip-sites",
     "/templates",
     "/propositions",
     "/categories",
