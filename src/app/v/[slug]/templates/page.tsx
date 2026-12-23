@@ -3,7 +3,7 @@ import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getActiveVipSiteBySlug } from "@/lib/vip";
-import { VipLogoutButton } from "../VipLogoutButton";
+import { VipHeader } from "@/components/VipHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -29,30 +29,22 @@ export default async function VipTemplatesPage({
 
   return (
     <div className="min-h-screen bg-archive-50">
-      <header className="bg-archive-950 text-white px-4 py-4">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[10px] uppercase tracking-widest text-gold-400">Espace VIP</p>
-            <h1 className="font-serif text-xl">{site.name}</h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 text-sm text-archive-200">
-            <p>
-              {user.firstName} · <span className="font-mono">{user.identifier}</span> · Accès libre
-            </p>
-<VipLogoutButton slug={site.slug} />
-          </div>
-        </div>
-      </header>
+      <VipHeader
+        siteName={site.name}
+        slug={site.slug}
+        identifier={user.identifier}
+        firstName={user.firstName}
+      />
       <main className="max-w-6xl mx-auto px-4 py-8">
         <p className="text-sm text-archive-700 mb-6">
-          Tous les documents sont inclus pour votre compte VIP. Ouvrez un modèle, personnalisez,
-          générez le PDF — sans crédit ni achat.
+          Tous les documents sont inclus. Ouvrez un modèle, personnalisez, générez le PDF —
+          sans crédit ni paiement.
         </p>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {templates.map((t) => (
             <Link
               key={t.id}
-              href={`/editeur/${t.slug}`}
+              href={`/editeur/${t.slug}?vip=${site.slug}`}
               className="card p-5 hover:border-archive-400 transition-colors"
             >
               <p className="text-xs text-archive-500 mb-1">{t.category?.name}</p>

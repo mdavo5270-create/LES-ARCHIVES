@@ -31,6 +31,7 @@ interface Props {
   initialTitle?: string;
   initialRemaining?: number | null;
   initialMaxGenerations?: number | null;
+  vipSlug?: string;
 }
 
 function parseRows(raw?: string): Record<string, string>[] {
@@ -54,6 +55,7 @@ export function EditorForm({
   initialTitle,
   initialRemaining,
   initialMaxGenerations,
+  vipSlug,
 }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(
@@ -293,7 +295,7 @@ export function EditorForm({
           </a>
           {quotaExhausted && templateSlug ? (
             <button
-              onClick={() => router.push(`/templates/${templateSlug}`)}
+              onClick={() => router.push(vipSlug ? `/v/${vipSlug}/templates` : `/templates/${templateSlug}`)}
               className="btn-gold"
             >
               Renouveler / Passer en définitif
@@ -304,7 +306,7 @@ export function EditorForm({
             </button>
           )}
           <button
-            onClick={() => router.push("/mon-compte/documents")}
+            onClick={() => router.push(vipSlug ? `/v/${vipSlug}/templates` : "/mon-compte/documents")}
             className="btn-secondary"
           >
             Mes documents

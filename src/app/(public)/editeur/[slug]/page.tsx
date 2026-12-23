@@ -21,9 +21,20 @@ export default async function EditeurPage({
   if (!user) redirect("/connexion");
   if (!template) notFound();
 
+  const vipSlug =
+    user.vipSite?.slug ||
+    (user.vipSiteId
+      ? (
+          await prisma.vipSite.findUnique({
+            where: { id: user.vipSiteId },
+            select: { slug: true },
+          })
+        )?.slug
+      : null);
+
   const access = await hasAccessToTemplate(user.id, template.id);
   if (!access.hasAccess) {
-    redirect(`/templates/${slug}`);
+    redirect(vipSlug ? `/v/${vipSlug}/templates` : `/templates/${slug}`);
   }
 
   const fields = (template.fields as unknown as TemplateField[]) || [];
@@ -36,12 +47,17 @@ export default async function EditeurPage({
     <div className="max-w-7xl mx-auto px-4 py-8">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
         <div>
-          <Link href={`/templates/${slug}`} className="btn-back mb-2">
-            ← Retour au template
+          <Link
+            href={vipSlug ? `/v/${vipSlug}/templates` : `/templates/${slug}`}
+            className="btn-back mb-2"
+          >
+            ← {vipSlug ? "Retour aux documents VIP" : "Retour au template"}
           </Link>
           <h1 className="text-2xl font-serif mt-1">{template.name}</h1>
           <p className="text-sm text-archive-500">
-            {access.purchase?.type === "PERMANENT"
+            {vipSlug
+              ? "Accès VIP — génération PDF illimitée, sans crédit"
+              : access.purchase?.type === "PERMANENT"
               ? "Accès définitif — génération PDF illimitée"
               : remainingGen !== null && maxGen !== null
               ? `Pack limité — ${remainingGen} document(s) restant(s) à générer sur ${maxGen}`
@@ -65,6 +81,7 @@ export default async function EditeurPage({
         layout={layout}
         initialRemaining={remainingGen}
         initialMaxGenerations={maxGen}
+        vipSlug={vipSlug || undefined}
       />
     </div>
   );

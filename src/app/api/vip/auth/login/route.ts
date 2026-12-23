@@ -36,7 +36,10 @@ export async function POST(req: NextRequest) {
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
     });
-    await createSession(user.id, user.identifier, user.role);
+    await createSession(user.id, user.identifier, user.role, {
+      vipSiteId: site.id,
+      vipSlug: site.slug,
+    });
 
     return NextResponse.json({
       success: true,

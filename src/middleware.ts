@@ -173,18 +173,55 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
-  if (
+  // ——— Sessions utilisateur / VIP ———
+  const userToken = request.cookies.get(USER_COOKIE)?.value;
+  let vipSlug: string | undefined;
+  let hasUserSession = false;
+  if (userToken) {
+    try {
+      const { payload } = await jwtVerify(userToken, getJwtKey("user"), {
+        audience: JWT_AUDIENCE.user,
+      });
+      hasUserSession = true;
+      if (typeof (payload as { vipSlug?: string }).vipSlug === "string") {
+        vipSlug = (payload as { vipSlug: string }).vipSlug;
+      }
+    } catch {
+      hasUserSession = false;
+    }
+  }
+
+  // Compte VIP : interdit d'accéder à l'espace public (catalogue payant, mon-compte, etc.)
+  if (vipSlug) {
+    const vipHome = `/v/${vipSlug}/templates`;
+    const allowed =
+      pathname.startsWith(`/v/${vipSlug}`) ||
+      pathname.startsWith("/editeur") ||
+      pathname.startsWith("/api/") ||
+      pathname.startsWith("/_next") ||
+      pathname === "/favicon.ico" ||
+      pathname === "/favicon.svg";
+    if (!allowed) {
+      return NextResponse.redirect(new URL(vipHome, request.url));
+    }
+    // /v/autre-slug → renvoyer vers son propre espace
+    if (pathname.startsWith("/v/") && !pathname.startsWith(`/v/${vipSlug}`)) {
+      return NextResponse.redirect(new URL(vipHome, request.url));
+    }
+  }
+
+  const needsAuth =
     pathname.startsWith("/mon-compte") ||
     pathname.startsWith("/editeur") ||
-    /^\/v\/[^/]+\/templates/.test(pathname)
-  ) {
-    const token = request.cookies.get(USER_COOKIE)?.value;
-    if (!token) {
-      return NextResponse.redirect(new URL("/connexion", request.url));
-    }
-    try {
-      await jwtVerify(token, getJwtKey("user"), { audience: JWT_AUDIENCE.user });
-    } catch {
+    /^\/v\/[^/]+\/(templates|support|documents)/.test(pathname);
+
+  if (needsAuth) {
+    if (!hasUserSession) {
+      if (pathname.startsWith("/v/")) {
+        const parts = pathname.split("/");
+        const slug = parts[2];
+        return NextResponse.redirect(new URL(slug ? `/v/${slug}` : "/connexion", request.url));
+      }
       return NextResponse.redirect(new URL("/connexion", request.url));
     }
   }
@@ -194,9 +231,15 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/",
+    "/templates/:path*",
+    "/categories/:path*",
+    "/tarifs/:path*",
+    "/connexion",
+    "/inscription",
     "/mon-compte/:path*",
     "/editeur/:path*",
-    "/v/:slug/templates/:path*",
+    "/v/:path*",
     "/vault-9k4m7x2p8q3z/:path*",
     "/api/admin/:path*",
   ],

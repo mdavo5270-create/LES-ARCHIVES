@@ -60,6 +60,9 @@ export interface SessionPayload {
   userId: string;
   identifier: string;
   role: UserRole;
+  /** Présent uniquement pour les sessions VIP */
+  vipSiteId?: string;
+  vipSlug?: string;
   tv?: number;
   exp: number;
 }
@@ -80,9 +83,21 @@ async function currentTokenVersion(userId: string): Promise<number> {
   return u?.tokenVersion ?? 0;
 }
 
-export async function createSession(userId: string, identifier: string, role: UserRole) {
+export async function createSession(
+  userId: string,
+  identifier: string,
+  role: UserRole,
+  opts?: { vipSiteId?: string; vipSlug?: string }
+) {
   const tv = await currentTokenVersion(userId);
-  const token = await new SignJWT({ userId, identifier, role, tv })
+  const token = await new SignJWT({
+    userId,
+    identifier,
+    role,
+    tv,
+    ...(opts?.vipSiteId ? { vipSiteId: opts.vipSiteId } : {}),
+    ...(opts?.vipSlug ? { vipSlug: opts.vipSlug } : {}),
+  })
     .setProtectedHeader({ alg: "HS256" })
     .setAudience(JWT_AUDIENCE.user)
     .setIssuedAt()
