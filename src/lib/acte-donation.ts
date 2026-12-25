@@ -23,6 +23,8 @@ export type ActeDonationData = {
   dateActe: string;
   articlesLoi: string;
   juridictionUk: string;
+  /** FR | UK | FR_UK */
+  pays: "FR" | "UK" | "FR_UK";
 };
 
 export const ACTE_DONATION_SAMPLE: ActeDonationData = {
@@ -47,6 +49,7 @@ export const ACTE_DONATION_SAMPLE: ActeDonationData = {
   articlesLoi:
     "article 4 de la loi 77-995 du 18-12-77 et articles 943, 931, 936, 952, 958 et 1076 du Code civil, ainsi que la loi n°2006-228 du 05 juin 2006",
   juridictionUk: "High Court of Justice of England and Wales",
+  pays: "FR_UK",
 };
 
 function clean(s: string): string {
@@ -76,6 +79,12 @@ export function mapFieldsToActeDonation(values: Record<string, string>): ActeDon
     dateActe: g("date_acte", ACTE_DONATION_SAMPLE.dateActe),
     articlesLoi: g("articles_loi", ACTE_DONATION_SAMPLE.articlesLoi),
     juridictionUk: g("juridiction_uk", ACTE_DONATION_SAMPLE.juridictionUk),
+    pays: (() => {
+      const p = g("pays", "FR_UK").toUpperCase();
+      if (p === "FR" || p.startsWith("FRANCE")) return "FR" as const;
+      if (p === "UK" || p.startsWith("ROYAUME") || p.startsWith("UNITED")) return "UK" as const;
+      return "FR_UK" as const;
+    })(),
   };
 }
 
@@ -196,8 +205,19 @@ export async function acteDonationPdfBytes(data: ActeDonationData): Promise<Uint
   const flagW = 52;
   const flagH = 30;
   const flagY = sealY - 10 - flagH;
-  drawFrenchFlag(page, contentL + 8, flagY, flagW, flagH);
-  drawUkFlag(page, contentR - flagW - 8, flagY, flagW, flagH);
+  const paysForFlags = data.pays || "FR_UK";
+  if (paysForFlags === "FR" || paysForFlags === "FR_UK") {
+    drawFrenchFlag(page, contentL + 8, flagY, flagW, flagH);
+  }
+  if (paysForFlags === "UK" || paysForFlags === "FR_UK") {
+    drawUkFlag(page, contentR - flagW - 8, flagY, flagW, flagH);
+  }
+  if (paysForFlags === "FR") {
+    drawFrenchFlag(page, contentR - flagW - 8, flagY, flagW, flagH);
+  }
+  if (paysForFlags === "UK") {
+    drawUkFlag(page, contentL + 8, flagY, flagW, flagH);
+  }
 
   let y = pageH - margin - 38;
   const center = (text: string, size: number, f: PDFFont, color = rgb(0.08, 0.08, 0.08)) => {
@@ -205,29 +225,57 @@ export async function acteDonationPdfBytes(data: ActeDonationData): Promise<Uint
     page.drawText(text, { x: (pageW - w) / 2, y, size, font: f, color });
   };
 
-  center("REPUBLIQUE FRANCAISE", 12, fontBold, rgb(0.65, 0.05, 0.1));
-  y -= 13;
-  center("FRENCH REPUBLIC", 8, fontItalic, rgb(0.35, 0.35, 0.4));
-  y -= 12;
-  center("Ministere de la Justice  ·  Ministry of Justice", 8.5, font, rgb(0.12, 0.2, 0.4));
-  y -= 11;
-  center("& United Kingdom — Cross-border deed", 8, fontItalic, rgb(0.25, 0.25, 0.35));
+  const pays = data.pays || "FR_UK";
+  if (pays === "FR") {
+    center("REPUBLIQUE FRANCAISE", 13, fontBold, rgb(0.65, 0.05, 0.1));
+    y -= 14;
+    center("Ministere de la Justice et de la Legislation", 9, font, rgb(0.12, 0.2, 0.4));
+  } else if (pays === "UK") {
+    center("UNITED KINGDOM", 13, fontBold, rgb(0.05, 0.1, 0.4));
+    y -= 14;
+    center("Ministry of Justice", 9, font, rgb(0.12, 0.2, 0.4));
+  } else {
+    center("REPUBLIQUE FRANCAISE", 12, fontBold, rgb(0.65, 0.05, 0.1));
+    y -= 13;
+    center("FRENCH REPUBLIC", 8, fontItalic, rgb(0.35, 0.35, 0.4));
+    y -= 12;
+    center("Ministere de la Justice  ·  Ministry of Justice", 8.5, font, rgb(0.12, 0.2, 0.4));
+    y -= 11;
+    center("& United Kingdom — Cross-border deed", 8, fontItalic, rgb(0.25, 0.25, 0.35));
+  }
   y -= 14;
   page.drawLine({ start: { x: contentL + 70, y }, end: { x: contentR - 70, y }, thickness: 0.7, color: rgb(0.72, 0.55, 0.12) });
   y -= 16;
-  center(data.tribunal, 10.5, fontBold);
-  y -= 11;
-  center(data.juridictionUk, 8.5, fontItalic, rgb(0.25, 0.25, 0.3));
+  if (pays === "UK") {
+    center(data.juridictionUk, 10.5, fontBold);
+  } else if (pays === "FR") {
+    center(data.tribunal, 10.5, fontBold);
+  } else {
+    center(data.tribunal, 10.5, fontBold);
+    y -= 11;
+    center(data.juridictionUk, 8.5, fontItalic, rgb(0.25, 0.25, 0.3));
+  }
   y -= 12;
   center(data.reference, 8.5, font, rgb(0.2, 0.2, 0.2));
   y -= 16;
-  center("ACTE DE DONATION", 15, fontBold, rgb(0.08, 0.22, 0.5));
-  y -= 13;
-  center("DEED OF DONATION", 10, fontItalic, rgb(0.15, 0.28, 0.55));
+  if (pays === "UK") {
+    center("DEED OF DONATION", 15, fontBold, rgb(0.08, 0.22, 0.5));
+  } else if (pays === "FR") {
+    center("ACTE DE DONATION", 15, fontBold, rgb(0.08, 0.22, 0.5));
+  } else {
+    center("ACTE DE DONATION", 15, fontBold, rgb(0.08, 0.22, 0.5));
+    y -= 13;
+    center("DEED OF DONATION", 10, fontItalic, rgb(0.15, 0.28, 0.55));
+  }
   y -= 18;
 
   page.drawRectangle({ x: contentL, y: y - 4, width: maxW, height: 18, color: rgb(0.93, 0.9, 0.82) });
-  const band = "France · United Kingdom  |  Document bilingue / Bilingual instrument";
+  const band =
+    pays === "FR"
+      ? "Document officiel — Republique francaise"
+      : pays === "UK"
+        ? "Official instrument — United Kingdom"
+        : "France · United Kingdom  |  Document bilingue / Bilingual instrument";
   const bw = font.widthOfTextAtSize(band, 8);
   page.drawText(band, { x: (pageW - bw) / 2, y, size: 8, font, color: rgb(0.25, 0.2, 0.1) });
   y -= 22;
@@ -265,12 +313,18 @@ export async function acteDonationPdfBytes(data: ActeDonationData): Promise<Uint
     y -= 4;
   };
 
-  drawBlock("Version francaise", paragraphsFr);
-  if (y > margin + 90) {
-    page.drawLine({ start: { x: contentL + 20, y }, end: { x: contentR - 20, y }, thickness: 0.4, color: rgb(0.75, 0.7, 0.55) });
-    y -= 12;
+  if (pays === "FR") {
+    drawBlock("Acte", paragraphsFr);
+  } else if (pays === "UK") {
+    drawBlock("Deed", paragraphsEn);
+  } else {
+    drawBlock("Version francaise", paragraphsFr);
+    if (y > margin + 90) {
+      page.drawLine({ start: { x: contentL + 20, y }, end: { x: contentR - 20, y }, thickness: 0.4, color: rgb(0.75, 0.7, 0.55) });
+      y -= 12;
+    }
+    drawBlock("English version", paragraphsEn);
   }
-  drawBlock("English version", paragraphsEn);
 
   if (y > margin + 75) {
     y -= 6;
@@ -292,13 +346,22 @@ export async function acteDonationPdfBytes(data: ActeDonationData): Promise<Uint
 }
 
 export function acteDonationPreviewLines(data: ActeDonationData): string[] {
+  const pays = data.pays || "FR_UK";
+  const header =
+    pays === "FR"
+      ? ["REPUBLIQUE FRANCAISE", "Acte de donation — France"]
+      : pays === "UK"
+        ? ["UNITED KINGDOM", "Deed of Donation — United Kingdom"]
+        : ["REPUBLIQUE FRANCAISE / FRENCH REPUBLIC", "France · United Kingdom — Deed of Donation"];
+  const title =
+    pays === "UK" ? "DEED OF DONATION" : pays === "FR" ? "ACTE DE DONATION" : "ACTE DE DONATION / DEED OF DONATION";
+  const court =
+    pays === "UK" ? [data.juridictionUk] : pays === "FR" ? [data.tribunal] : [data.tribunal, data.juridictionUk];
   return [
-    "REPUBLIQUE FRANCAISE / FRENCH REPUBLIC",
-    "France · United Kingdom — Deed of Donation",
-    data.tribunal,
-    data.juridictionUk,
+    ...header,
+    ...court,
     data.reference,
-    "ACTE DE DONATION / DEED OF DONATION",
+    title,
     "",
     `Avocat / Counsel: ${data.avocatNom}`,
     `Donateur: ${data.defuntCivilite} ${data.defuntNom}`,
@@ -315,12 +378,19 @@ export function acteDonationPreviewLines(data: ActeDonationData): string[] {
 }
 
 export const ACTE_DONATION_FIELDS = [
-  { key: "tribunal", label: "Tribunal (France)", type: "text", required: true },
-  { key: "juridiction_uk", label: "Juridiction Royaume-Uni", type: "text", required: true },
+  {
+    key: "pays",
+    label: "Pays de l'acte",
+    type: "select",
+    required: true,
+    options: ["FR", "UK", "FR_UK"],
+  },
+  { key: "tribunal", label: "Tribunal (France)", type: "text", required: false },
+  { key: "juridiction_uk", label: "Juridiction Royaume-Uni", type: "text", required: false },
   { key: "reference", label: "Reference / N° d'acte", type: "text", required: true },
-  { key: "avocat_nom", label: "Nom de l'avocat", type: "text", required: true },
-  { key: "defunt_civilite", label: "Civilite defunte/donateur", type: "text", required: true },
-  { key: "defunt_nom", label: "Nom complet defunte/donateur", type: "text", required: true },
+  { key: "avocat_nom", label: "Nom de l'avocat / Counsel", type: "text", required: true },
+  { key: "defunt_civilite", label: "Civilite donateur", type: "text", required: true },
+  { key: "defunt_nom", label: "Nom complet donateur", type: "text", required: true },
   { key: "defunt_naissance", label: "Date de naissance donateur", type: "text", required: true },
   { key: "defunt_lieu_naissance", label: "Lieu de naissance donateur", type: "text", required: true },
   { key: "defunt_adresse", label: "Adresse du donateur", type: "text", required: true },
