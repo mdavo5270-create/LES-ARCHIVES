@@ -827,11 +827,13 @@ export function EditorForm({
               </div>
             ) : isActeDonation && actePreview ? (
               <div className="bg-white border border-amber-200 rounded-lg p-4 text-sm space-y-1 font-serif text-archive-900 shadow-inner max-h-[70vh] overflow-y-auto">
-                <p className="text-center text-red-800 font-bold tracking-wide">REPUBLIQUE DE FRANCE</p>
-                <p className="text-center text-xs text-blue-900">MINISTERE DE LA JUSTICE ET DE LA LEGISLATION</p>
+                <p className="text-center text-red-800 font-bold tracking-wide">RÉPUBLIQUE FRANÇAISE · FRENCH REPUBLIC</p>
+                <p className="text-center text-xs text-blue-900">France · United Kingdom — Ministère de la Justice / Ministry of Justice</p>
                 <p className="text-center font-semibold mt-2">{actePreview.tribunal}</p>
+                <p className="text-center text-xs text-archive-600 italic">{actePreview.juridictionUk}</p>
                 <p className="text-center text-xs font-mono">{actePreview.reference}</p>
                 <p className="text-center text-blue-800 font-bold text-lg mt-2">ACTE DE DONATION</p>
+                <p className="text-center text-blue-700 text-sm italic">DEED OF DONATION</p>
                 <div className="mt-3 space-y-2 text-[13px] leading-relaxed">
                   {acteDonationPreviewLines(actePreview).slice(5).map((line, i) => (
                     <p key={i}>{line}</p>
