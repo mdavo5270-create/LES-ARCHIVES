@@ -23,7 +23,7 @@ export function VipLogoutButton({ slug }: { slug: string }) {
       type="button"
       onClick={logout}
       disabled={loading}
-      className="text-xs underline text-archive-300 hover:text-white disabled:opacity-50"
+      className="inline-flex items-center min-h-[40px] px-3 py-2 rounded-lg border border-white/30 text-xs font-medium hover:bg-white/10 disabled:opacity-50"
     >
       {loading ? "…" : "Déconnexion"}
     </button>

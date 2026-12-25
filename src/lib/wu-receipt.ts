@@ -39,11 +39,43 @@ function wrapTextWidth(text: string, font: PDFFont, size: number, maxWidth: numb
 }
 
 async function loadPublicAsset(relPath: string): Promise<Buffer | null> {
-  try {
-    return await fs.readFile(path.join(process.cwd(), "public", relPath));
-  } catch {
-    return null;
+  const candidates = [
+    path.join(process.cwd(), "public", relPath),
+    path.join(process.cwd(), relPath),
+    path.join(process.cwd(), ".next", "static", "media", path.basename(relPath)),
+  ];
+  for (const file of candidates) {
+    try {
+      return await fs.readFile(file);
+    } catch {
+      /* try next */
+    }
   }
+
+  // Sur Vercel le dossier public n'est pas toujours lisible en runtime serverless.
+  const bases = [
+    process.env.NEXTAUTH_URL,
+    process.env.NEXT_PUBLIC_APP_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : "",
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "",
+    "https://les-archives.vercel.app",
+  ].filter(Boolean) as string[];
+
+  for (const base of bases) {
+    try {
+      const url = `${base.replace(/\/$/, "")}/${relPath.replace(/^\//, "")}`;
+      const res = await fetch(url, { cache: "force-cache" });
+      if (!res.ok) continue;
+      const ab = await res.arrayBuffer();
+      if (ab.byteLength > 0) return Buffer.from(ab);
+    } catch {
+      /* try next base */
+    }
+  }
+  console.error("[wu-receipt] asset introuvable:", relPath);
+  return null;
 }
 
 /**
@@ -111,9 +143,18 @@ export async function wuReceiptPdfBytes(data: WuReceiptData): Promise<Uint8Array
     const logoH = 13 * mm;
     const logoX = (pageW - logoW) / 2;
     const logoY = pageH - (logoTopMm * mm + logoH);
-    page.drawRectangle({ x: logoX, y: logoY, width: logoW, height: logoH, color: rgb(0, 0, 0) });
     if (logoImg) {
       page.drawImage(logoImg, { x: logoX, y: logoY, width: logoW, height: logoH });
+    } else {
+      // Fallback si le logo n'a pas pu être chargé
+      page.drawRectangle({ x: logoX, y: logoY, width: logoW, height: logoH, color: rgb(0.1, 0.1, 0.1) });
+      page.drawText("WESTERN UNION", {
+        x: logoX + 4,
+        y: logoY + logoH / 2 - 3,
+        size: 8,
+        font: fBold,
+        color: rgb(1, 0.85, 0),
+      });
     }
   });
   yMm += 19;
