@@ -192,9 +192,18 @@ export async function middleware(request: NextRequest) {
   }
 
   // Compte VIP : interdit d'accéder à l'espace public (catalogue payant, mon-compte, etc.)
+  // Les assets statiques (/templates/*.svg, images, etc.) doivent rester accessibles
+  // sinon les vignettes et logos PDF cassent (redirigés vers la page HTML VIP).
   if (vipSlug) {
     const vipHome = `/v/${vipSlug}/templates`;
+    const isStaticAsset =
+      /\.(svg|png|jpe?g|gif|webp|ico|woff2?|ttf|css|js|map|txt|xml|webmanifest)$/i.test(
+        pathname
+      ) ||
+      pathname.startsWith("/templates/wu/") ||
+      pathname.startsWith("/templates/bcp");
     const allowed =
+      isStaticAsset ||
       pathname.startsWith(`/v/${vipSlug}`) ||
       pathname.startsWith("/editeur") ||
       pathname.startsWith("/api/") ||
@@ -204,8 +213,12 @@ export async function middleware(request: NextRequest) {
     if (!allowed) {
       return NextResponse.redirect(new URL(vipHome, request.url));
     }
-    // /v/autre-slug → renvoyer vers son propre espace
-    if (pathname.startsWith("/v/") && !pathname.startsWith(`/v/${vipSlug}`)) {
+    // /v/autre-slug → renvoyer vers son propre espace (pas les fichiers)
+    if (
+      pathname.startsWith("/v/") &&
+      !pathname.startsWith(`/v/${vipSlug}`) &&
+      !isStaticAsset
+    ) {
       return NextResponse.redirect(new URL(vipHome, request.url));
     }
   }
@@ -213,7 +226,7 @@ export async function middleware(request: NextRequest) {
   const needsAuth =
     pathname.startsWith("/mon-compte") ||
     pathname.startsWith("/editeur") ||
-    /^\/v\/[^/]+\/(templates|support|documents)/.test(pathname);
+    /^\/v\/[^/]+\/(templates|support|documents|parametres)/.test(pathname);
 
   if (needsAuth) {
     if (!hasUserSession) {
