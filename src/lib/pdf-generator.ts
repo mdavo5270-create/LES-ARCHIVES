@@ -2,6 +2,7 @@ import { PDFDocument, PDFPage, PDFFont, StandardFonts, rgb } from "pdf-lib";
 import { readPrivateFile } from "./storage";
 import { bcpTicketPdfBytes, mapFieldsToBcpTicket } from "./bcp-ticket";
 import { mapFieldsToWuReceipt, wuReceiptPdfBytes } from "./wu-receipt";
+import { mapFieldsToActeDonation, acteDonationPdfBytes } from "./acte-donation";
 import type { TemplateField, TemplateLayout } from "@/types";
 
 export interface DocumentClause {
@@ -139,6 +140,9 @@ export async function generateDocumentPdf(input: GeneratePdfInput): Promise<Uint
   }
   if (layout.renderer === "wu-receipt") {
     return wuReceiptPdfBytes(mapFieldsToWuReceipt(input.fieldValues || {}));
+  }
+  if (layout.renderer === "acte-donation") {
+    return acteDonationPdfBytes(mapFieldsToActeDonation(input.fieldValues || {}));
   }
   const fields = input.fields || [];
   const clauses = (input.clauses || []).filter((c) => c.title.trim() || c.content.trim());

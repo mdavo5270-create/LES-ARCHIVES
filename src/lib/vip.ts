@@ -47,6 +47,9 @@ export function vipTemplateThumb(template: {
   if (renderer === "bcp-ticket" || slug.includes("bcp")) {
     return "/templates/bcp-recu.svg";
   }
+  if (renderer === "acte-donation" || slug.includes("donation") || slug.includes("acte-de-donation")) {
+    return "/templates/acte-donation.svg";
+  }
   const url = (template.imageUrl || "").trim();
   if (url && !url.includes("undefined") && !url.includes("null")) {
     return url;

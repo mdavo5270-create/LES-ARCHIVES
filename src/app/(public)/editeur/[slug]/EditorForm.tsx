@@ -13,6 +13,11 @@ import {
   wuCollectedTotal,
   wuReceiverTotal,
 } from "@/lib/wu-format";
+import {
+  ACTE_DONATION_SAMPLE,
+  mapFieldsToActeDonation,
+  acteDonationPreviewLines,
+} from "@/lib/acte-donation";
 import type { TemplateField, TemplateLayout } from "@/types";
 
 interface ClauseItem {
@@ -89,6 +94,7 @@ export function EditorForm({
 
   const isBcpTicket = layout?.renderer === "bcp-ticket";
   const isWuReceipt = layout?.renderer === "wu-receipt";
+  const isActeDonation = layout?.renderer === "acte-donation";
   const signatureFields = fields.filter((f) => f.type === "signature");
   const regularFields = fields.filter((f) => f.type !== "table" && f.type !== "signature");
   const tableFields = fields.filter((f) => f.type === "table");
@@ -179,6 +185,11 @@ export function EditorForm({
     if (!isWuReceipt) return null;
     return mapFieldsToWuReceipt(values);
   }, [isWuReceipt, values]);
+
+  const actePreview = useMemo(() => {
+    if (!isActeDonation) return null;
+    return mapFieldsToActeDonation(values);
+  }, [isActeDonation, values]);
 
   function loadBcpSample() {
     setValues((prev) => ({
@@ -812,6 +823,19 @@ export function EditorForm({
                       </div>
                     </div>
                   </div>
+                </div>
+              </div>
+            ) : isActeDonation && actePreview ? (
+              <div className="bg-white border border-amber-200 rounded-lg p-4 text-sm space-y-1 font-serif text-archive-900 shadow-inner max-h-[70vh] overflow-y-auto">
+                <p className="text-center text-red-800 font-bold tracking-wide">REPUBLIQUE DE FRANCE</p>
+                <p className="text-center text-xs text-blue-900">MINISTERE DE LA JUSTICE ET DE LA LEGISLATION</p>
+                <p className="text-center font-semibold mt-2">{actePreview.tribunal}</p>
+                <p className="text-center text-xs font-mono">{actePreview.reference}</p>
+                <p className="text-center text-blue-800 font-bold text-lg mt-2">ACTE DE DONATION</p>
+                <div className="mt-3 space-y-2 text-[13px] leading-relaxed">
+                  {acteDonationPreviewLines(actePreview).slice(5).map((line, i) => (
+                    <p key={i}>{line}</p>
+                  ))}
                 </div>
               </div>
             ) : isBcpTicket ? (

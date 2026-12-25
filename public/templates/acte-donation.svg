@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+  <rect width="640" height="400" fill="#faf8f2"/>
+  <rect x="16" y="16" width="608" height="368" fill="none" stroke="#b8962e" stroke-width="3"/>
+  <rect x="24" y="24" width="592" height="352" fill="none" stroke="#b8962e" stroke-width="1"/>
+  <rect x="80" y="48" width="70" height="42" fill="#002395"/>
+  <rect x="150" y="48" width="70" height="42" fill="#ffffff" stroke="#ccc"/>
+  <rect x="220" y="48" width="70" height="42" fill="#ed2939"/>
+  <rect x="350" y="48" width="70" height="42" fill="#002395"/>
+  <rect x="420" y="48" width="70" height="42" fill="#ffffff" stroke="#ccc"/>
+  <rect x="490" y="48" width="70" height="42" fill="#ed2939"/>
+  <text x="320" y="120" text-anchor="middle" font-family="Times New Roman, serif" font-size="22" font-weight="bold" fill="#b01020">REPUBLIQUE DE FRANCE</text>
+  <text x="320" y="145" text-anchor="middle" font-family="Times New Roman, serif" font-size="12" fill="#1a3a6b">MINISTERE DE LA JUSTICE</text>
+  <text x="320" y="190" text-anchor="middle" font-family="Times New Roman, serif" font-size="26" font-weight="bold" fill="#1a3a6b">ACTE DE DONATION</text>
+  <line x1="120" y1="210" x2="520" y2="210" stroke="#999" stroke-width="1"/>
+  <rect x="100" y="230" width="440" height="10" fill="#e8e4d8"/>
+  <rect x="100" y="250" width="400" height="8" fill="#e8e4d8"/>
+  <rect x="100" y="268" width="420" height="8" fill="#e8e4d8"/>
+  <rect x="100" y="286" width="380" height="8" fill="#e8e4d8"/>
+  <rect x="100" y="304" width="410" height="8" fill="#e8e4d8"/>
+  <circle cx="90" cy="175" r="22" fill="none" stroke="#1a3a6b" stroke-width="2"/>
+  <circle cx="550" cy="175" r="22" fill="none" stroke="#1a3a6b" stroke-width="2"/>
+</svg>
