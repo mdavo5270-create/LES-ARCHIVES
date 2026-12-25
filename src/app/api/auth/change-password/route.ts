@@ -53,7 +53,22 @@ export async function POST(req: NextRequest) {
     });
     // Révoque toutes les sessions existantes (y compris volées), puis rouvre celle-ci.
     await revokeUserSessions(user.id);
-    await createSession(user.id, user.identifier, user.role);
+    const vipOpts =
+      user.vipSiteId && user.vipSite?.slug
+        ? { vipSiteId: user.vipSiteId, vipSlug: user.vipSite.slug }
+        : user.vipSiteId
+          ? {
+              vipSiteId: user.vipSiteId,
+              vipSlug:
+                (
+                  await prisma.vipSite.findUnique({
+                    where: { id: user.vipSiteId },
+                    select: { slug: true },
+                  })
+                )?.slug || undefined,
+            }
+          : undefined;
+    await createSession(user.id, user.identifier, user.role, vipOpts);
 
     await createNotification(user.id, {
       type: "SYSTEM",

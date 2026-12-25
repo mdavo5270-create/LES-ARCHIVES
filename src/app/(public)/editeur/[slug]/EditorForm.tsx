@@ -306,7 +306,7 @@ export function EditorForm({
             </button>
           )}
           <button
-            onClick={() => router.push(vipSlug ? `/v/${vipSlug}/templates` : "/mon-compte/documents")}
+            onClick={() => router.push(vipSlug ? `/v/${vipSlug}/documents` : "/mon-compte/documents")}
             className="btn-secondary"
           >
             Mes documents

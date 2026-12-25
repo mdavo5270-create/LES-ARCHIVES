@@ -30,3 +30,26 @@ export async function userHasVipAccess(userId: string): Promise<boolean> {
   if (!user || user.isBlocked || !user.vipSiteId) return false;
   return Boolean(user.vipSite?.isActive);
 }
+
+/** Vignette d'aperçu pour la grille VIP (évite les images cassées). */
+export function vipTemplateThumb(template: {
+  imageUrl?: string | null;
+  slug?: string;
+  layout?: unknown;
+}): string | null {
+  const layout = template.layout as { renderer?: string } | null;
+  const renderer = layout?.renderer || "";
+  const slug = (template.slug || "").toLowerCase();
+  // Priorité aux aperçus SVG locaux (fiables) pour tickets connus
+  if (renderer === "wu-receipt" || slug.includes("western") || slug.includes("wu")) {
+    return "/templates/wu-recu.svg";
+  }
+  if (renderer === "bcp-ticket" || slug.includes("bcp")) {
+    return "/templates/bcp-recu.svg";
+  }
+  const url = (template.imageUrl || "").trim();
+  if (url && !url.includes("undefined") && !url.includes("null")) {
+    return url;
+  }
+  return null;
+}
