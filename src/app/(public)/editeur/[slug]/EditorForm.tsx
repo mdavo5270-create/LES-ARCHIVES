@@ -844,18 +844,133 @@ export function EditorForm({
                 </div>
               </div>
             ) : isActeDonation && actePreview ? (
-              <div className="bg-white border border-amber-200 rounded-lg p-4 text-sm space-y-1 font-serif text-archive-900 shadow-inner max-h-[70vh] overflow-y-auto">
-                <p className="text-center text-red-800 font-bold tracking-wide">RÉPUBLIQUE FRANÇAISE · FRENCH REPUBLIC</p>
-                <p className="text-center text-xs text-blue-900">France · United Kingdom — Ministère de la Justice / Ministry of Justice</p>
-                <p className="text-center font-semibold mt-2">{actePreview.tribunal}</p>
-                <p className="text-center text-xs text-archive-600 italic">{actePreview.juridictionUk}</p>
-                <p className="text-center text-xs font-mono">{actePreview.reference}</p>
-                <p className="text-center text-blue-800 font-bold text-lg mt-2">ACTE DE DONATION</p>
-                <p className="text-center text-blue-700 text-sm italic">DEED OF DONATION</p>
-                <div className="mt-3 space-y-2 text-[13px] leading-relaxed">
-                  {acteDonationPreviewLines(actePreview).slice(5).map((line, i) => (
-                    <p key={i}>{line}</p>
-                  ))}
+              <div
+                className="relative rounded-xl border-2 border-[#c4a035] bg-[#faf8f2] shadow-md overflow-hidden max-h-[75vh] overflow-y-auto select-none"
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                {/* Cadre intérieur or */}
+                <div className="m-2 border border-[#d4b84a]/80 rounded-lg p-3 sm:p-5 font-serif text-archive-900">
+                  {/* En-tête : emblèmes + titres */}
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <img
+                      src="/templates/justice-seal.png"
+                      alt=""
+                      className="w-16 sm:w-20 h-auto object-contain shrink-0"
+                    />
+                    <div className="flex-1 text-center min-w-0 px-1">
+                      {(actePreview.pays === "FR" || actePreview.pays === "FR_UK" || !actePreview.pays) && (
+                        <>
+                          <p className="text-[11px] sm:text-sm font-bold tracking-wide text-[#a01018]">
+                            RÉPUBLIQUE FRANÇAISE
+                          </p>
+                          {actePreview.pays !== "FR" && (
+                            <p className="text-[9px] sm:text-[11px] italic text-archive-500">FRENCH REPUBLIC</p>
+                          )}
+                        </>
+                      )}
+                      {actePreview.pays === "UK" && (
+                        <p className="text-[11px] sm:text-sm font-bold tracking-wide text-[#0a1a4a]">
+                          UNITED KINGDOM
+                        </p>
+                      )}
+                      <p className="text-[9px] sm:text-[11px] text-[#1a3a6b] mt-1">
+                        {actePreview.pays === "UK"
+                          ? "Ministry of Justice"
+                          : actePreview.pays === "FR"
+                            ? "Ministère de la Justice et de la Législation"
+                            : "Ministère de la Justice · Ministry of Justice"}
+                      </p>
+                      <div className="flex justify-center gap-3 mt-2">
+                        {(actePreview.pays === "FR" || actePreview.pays === "FR_UK" || !actePreview.pays) && (
+                          <span className="inline-flex h-5 w-8 overflow-hidden rounded-sm border border-archive-300 shadow-sm" title="France">
+                            <span className="w-1/3 bg-[#002395]" />
+                            <span className="w-1/3 bg-white" />
+                            <span className="w-1/3 bg-[#ed2939]" />
+                          </span>
+                        )}
+                        {(actePreview.pays === "UK" || actePreview.pays === "FR_UK") && (
+                          <span className="inline-flex h-5 w-8 items-center justify-center rounded-sm border border-archive-300 bg-[#012169] text-[8px] text-white font-bold" title="UK">
+                            UK
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <img
+                      src="/templates/justice-seal.png"
+                      alt=""
+                      className="w-16 sm:w-20 h-auto object-contain shrink-0"
+                    />
+                  </div>
+
+                  <div className="border-t border-[#c4a035]/60 my-2" />
+
+                  <p className="text-center text-xs sm:text-sm font-semibold">
+                    {actePreview.pays === "UK" ? actePreview.juridictionUk : actePreview.tribunal}
+                  </p>
+                  {actePreview.pays === "FR_UK" && (
+                    <p className="text-center text-[10px] sm:text-xs italic text-archive-600 mt-0.5">
+                      {actePreview.juridictionUk}
+                    </p>
+                  )}
+                  <p className="text-center text-[10px] font-mono text-archive-600 mt-1">
+                    {actePreview.reference}
+                  </p>
+
+                  <p className="text-center text-base sm:text-xl font-bold text-[#143a7a] mt-3 tracking-wide">
+                    {actePreview.pays === "UK" ? "DEED OF DONATION" : "ACTE DE DONATION"}
+                  </p>
+                  {actePreview.pays === "FR_UK" && (
+                    <p className="text-center text-sm italic text-[#1a4a8a]">DEED OF DONATION</p>
+                  )}
+
+                  <div className="mt-2 mb-3 py-1.5 px-2 bg-[#efe6c8] text-center text-[10px] sm:text-xs text-archive-700 rounded">
+                    {actePreview.pays === "FR"
+                      ? "Document officiel — République française"
+                      : actePreview.pays === "UK"
+                        ? "Official instrument — United Kingdom"
+                        : "France · United Kingdom — Document bilingue / Bilingual"}
+                  </div>
+
+                  <div className="space-y-2 text-[11px] sm:text-[13px] leading-relaxed text-justify">
+                    <p>
+                      <span className="font-semibold">Avocat / Counsel :</span> {actePreview.avocatNom}
+                    </p>
+                    <p>
+                      <span className="font-semibold">Donateur :</span> {actePreview.defuntCivilite}{" "}
+                      {actePreview.defuntNom}, né(e) le {actePreview.defuntNaissance} à{" "}
+                      {actePreview.defuntLieuNaissance}, {actePreview.defuntAdresse}, nationalité{" "}
+                      {actePreview.defuntNationalite}.
+                    </p>
+                    <p>
+                      <span className="font-semibold">Montant :</span> {actePreview.montantLettres} euros (
+                      {actePreview.montantEuros} €) — {actePreview.banque}
+                    </p>
+                    <p>
+                      <span className="font-semibold">Bénéficiaire :</span> {actePreview.beneficiaireCivilite}{" "}
+                      {actePreview.beneficiaireNom}, né(e) le {actePreview.beneficiaireNaissance} en{" "}
+                      {actePreview.beneficiaireLieuNaissance}, résidant en{" "}
+                      {actePreview.beneficiaireResidence}.
+                    </p>
+                    <p>
+                      <span className="font-semibold">Date de l&apos;acte :</span> {actePreview.dateActe}
+                    </p>
+                    {actePreview.articlesLoi && (
+                      <p className="text-[10px] text-archive-600">
+                        <span className="font-semibold">Réf. légales :</span> {actePreview.articlesLoi}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="mt-6 grid grid-cols-2 gap-4 text-[10px] sm:text-xs">
+                    <div>
+                      <div className="border-b border-archive-400 h-8 mb-1" />
+                      <p className="text-archive-500 italic">Signature avocat / Counsel</p>
+                    </div>
+                    <div>
+                      <div className="border-b border-archive-400 h-8 mb-1" />
+                      <p className="text-archive-500 italic text-right">Tribunal / Court</p>
+                    </div>
+                  </div>
                 </div>
               </div>
             ) : isBcpTicket ? (

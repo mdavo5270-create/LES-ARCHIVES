@@ -194,9 +194,9 @@ export async function acteDonationPdfBytes(data: ActeDonationData): Promise<Uint
     if (sealJpg) sealImg = await pdfDoc.embedJpg(sealJpg).catch(() => null);
   }
 
-  const sealH = 78;
-  const sealW = sealImg ? (sealImg.width / sealImg.height) * sealH : 52;
-  const sealY = pageH - margin - 28 - sealH;
+  const sealH = 92;
+  const sealW = sealImg ? Math.min((sealImg.width / sealImg.height) * sealH, 70) : 56;
+  const sealY = pageH - margin - 22 - sealH;
   if (sealImg) {
     page.drawImage(sealImg, { x: contentL + 4, y: sealY, width: sealW, height: sealH });
     page.drawImage(sealImg, { x: contentR - sealW - 4, y: sealY, width: sealW, height: sealH });
@@ -219,7 +219,7 @@ export async function acteDonationPdfBytes(data: ActeDonationData): Promise<Uint
     drawUkFlag(page, contentL + 8, flagY, flagW, flagH);
   }
 
-  let y = pageH - margin - 38;
+  let y = pageH - margin - 48;
   const center = (text: string, size: number, f: PDFFont, color = rgb(0.08, 0.08, 0.08)) => {
     const w = f.widthOfTextAtSize(text, size);
     page.drawText(text, { x: (pageW - w) / 2, y, size, font: f, color });
