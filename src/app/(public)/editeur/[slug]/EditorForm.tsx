@@ -37,6 +37,7 @@ interface Props {
   initialRemaining?: number | null;
   initialMaxGenerations?: number | null;
   vipSlug?: string;
+  initialPays?: string;
 }
 
 function parseRows(raw?: string): Record<string, string>[] {
@@ -61,6 +62,7 @@ export function EditorForm({
   initialRemaining,
   initialMaxGenerations,
   vipSlug,
+  initialPays,
 }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(
@@ -68,6 +70,15 @@ export function EditorForm({
   );
   const [values, setValues] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
+    if (initialPays) init.pays = initialPays;
+    if (initialPays === "FR") {
+      init.tribunal = "Tribunal de Première Instance de Paris";
+    } else if (initialPays === "UK") {
+      init.juridiction_uk = "High Court of Justice of England and Wales";
+    } else if (initialPays === "FR_UK") {
+      init.tribunal = "Tribunal de Première Instance de Paris";
+      init.juridiction_uk = "High Court of Justice of England and Wales";
+    }
     fields.forEach((f) => {
       if (initialValues && initialValues[f.key] !== undefined) {
         init[f.key] = initialValues[f.key];
@@ -242,8 +253,8 @@ export function EditorForm({
   function handleFormSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (isActeDonation && !values.pays) {
-      setError("Choisissez d'abord le pays de l'acte (France, Royaume-Uni ou bilingue).");
+    if (isActeDonation && !(values.pays || initialPays)) {
+      setError("Pays de l'acte manquant. Revenez en arrière et choisissez un pays.");
       return;
     }
     setConfirmOpen(true);
@@ -258,7 +269,7 @@ export function EditorForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           templateId,
-          fieldValues: values,
+          fieldValues: initialPays ? { ...values, pays: initialPays } : values,
           clauses: clauses.filter((c) => c.title.trim() || c.content.trim()),
           title: title.trim() || `${templateName} — ${new Date().toLocaleDateString("fr-FR")}`,
         }),
@@ -430,71 +441,10 @@ export function EditorForm({
               </p>
             )}
 
-            {isActeDonation && (
-              <div className="space-y-3 mb-2">
-                <p className="text-sm font-medium text-archive-900">1. Choisissez le pays de l&apos;acte</p>
-                <p className="text-xs text-archive-500">
-                  Le formulaire et le PDF s&apos;adaptent automatiquement (France, Royaume-Uni ou bilingue).
-                </p>
-                <div className="grid sm:grid-cols-3 gap-3">
-                  {[
-                    { id: "FR", title: "France", sub: "Acte en français uniquement" },
-                    { id: "UK", title: "Royaume-Uni", sub: "Deed of Donation (English)" },
-                    { id: "FR_UK", title: "France + UK", sub: "Document bilingue inter-pays" },
-                  ].map((c) => {
-                    const active = (values.pays || "") === c.id;
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => {
-                          setValues((prev) => ({
-                            ...prev,
-                            pays: c.id,
-                            ...(c.id === "FR"
-                              ? {
-                                  tribunal: prev.tribunal || "Tribunal de Première Instance de Paris",
-                                  juridiction_uk: "",
-                                }
-                              : c.id === "UK"
-                                ? {
-                                    juridiction_uk:
-                                      prev.juridiction_uk || "High Court of Justice of England and Wales",
-                                    tribunal: "",
-                                  }
-                                : {
-                                    tribunal: prev.tribunal || "Tribunal de Première Instance de Paris",
-                                    juridiction_uk:
-                                      prev.juridiction_uk || "High Court of Justice of England and Wales",
-                                  }),
-                          }));
-                        }}
-                        className={`text-left rounded-xl border-2 p-4 transition min-h-[88px] ${
-                          active
-                            ? "border-gold-500 bg-gold-50 shadow-sm"
-                            : "border-archive-200 bg-white hover:border-archive-400"
-                        }`}
-                      >
-                        <p className="font-semibold text-archive-950">{c.title}</p>
-                        <p className="text-xs text-archive-500 mt-1">{c.sub}</p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+            
 
-            {isActeDonation && !values.pays && (
-              <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
-                Sélectionnez un pays ci-dessus pour continuer.
-              </p>
-            )}
-
-            {(!isActeDonation || values.pays) &&
-              fields.map((field) => {
+            {fields.map((field) => {
               if (isActeDonation && field.key === "pays") return null;
-              if (isActeDonation && values.pays === "FR" && field.key === "juridiction_uk") return null;
-              if (isActeDonation && values.pays === "UK" && field.key === "tribunal") return null;
               if (field.type === "table") {
                 const cols =
                   field.columns && field.columns.length > 0
