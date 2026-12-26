@@ -17,7 +17,7 @@ import {
   ACTE_DONATION_SAMPLE,
   mapFieldsToActeDonation,
   acteDonationPreviewLines,
-} from "@/lib/acte-donation";
+} from "@/lib/acte-donation-shared";
 import type { TemplateField, TemplateLayout } from "@/types";
 
 interface ClauseItem {
