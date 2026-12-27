@@ -120,37 +120,47 @@ async function loadPublicAsset(relPath: string): Promise<Buffer | null> {
 }
 
 function starBorder(page: PDFPage, pageW: number, pageH: number, m: number, font: PDFFont) {
-  const gold = rgb(0.72, 0.58, 0.12);
-  // Cadre double
+  const gold = rgb(0.78, 0.62, 0.12);
   page.drawRectangle({
     x: m, y: m, width: pageW - 2 * m, height: pageH - 2 * m,
-    borderColor: gold, borderWidth: 1.8,
+    borderColor: gold, borderWidth: 1.2,
   });
-  page.drawRectangle({
-    x: m + 5, y: m + 5, width: pageW - 2 * m - 10, height: pageH - 2 * m - 10,
-    borderColor: gold, borderWidth: 0.6,
-  });
-  // Étoiles continues (comme l'original)
-  const step = 11;
-  for (let x = m + 8; x < pageW - m - 6; x += step) {
-    page.drawText("*", { x, y: pageH - m - 11, size: 9, font, color: gold });
-    page.drawText("*", { x, y: m + 5, size: 9, font, color: gold });
+  const step = 10;
+  for (let x = m + 6; x < pageW - m - 4; x += step) {
+    page.drawText("*", { x, y: pageH - m - 10, size: 8, font, color: gold });
+    page.drawText("*", { x, y: m + 4, size: 8, font, color: gold });
   }
-  for (let y = m + 14; y < pageH - m - 10; y += step) {
-    page.drawText("*", { x: m + 5, y, size: 9, font, color: gold });
-    page.drawText("*", { x: pageW - m - 12, y, size: 9, font, color: gold });
+  for (let y = m + 12; y < pageH - m - 8; y += step) {
+    page.drawText("*", { x: m + 4, y, size: 8, font, color: gold });
+    page.drawText("*", { x: pageW - m - 11, y, size: 8, font, color: gold });
   }
+}
+
+/** Balance de justice stylisee (cercle bleu comme l'original) */
+function drawJusticeScales(page: PDFPage, cx: number, cy: number, r: number) {
+  const blue = rgb(0.12, 0.28, 0.55);
+  const light = rgb(0.25, 0.4, 0.7);
+  // Cercle
+  page.drawCircle({ x: cx, y: cy, size: r, borderColor: blue, borderWidth: 2.2 });
+  page.drawCircle({ x: cx, y: cy, size: r - 3, borderColor: light, borderWidth: 0.6 });
+  // Potence
+  page.drawLine({ start: { x: cx, y: cy + r * 0.55 }, end: { x: cx, y: cy - r * 0.15 }, thickness: 1.8, color: blue });
+  page.drawLine({ start: { x: cx - r * 0.55, y: cy + r * 0.35 }, end: { x: cx + r * 0.55, y: cy + r * 0.35 }, thickness: 1.6, color: blue });
+  // Plateaux
+  page.drawLine({ start: { x: cx - r * 0.55, y: cy + r * 0.35 }, end: { x: cx - r * 0.55, y: cy - r * 0.05 }, thickness: 1.2, color: blue });
+  page.drawLine({ start: { x: cx + r * 0.55, y: cy + r * 0.35 }, end: { x: cx + r * 0.55, y: cy - r * 0.05 }, thickness: 1.2, color: blue });
+  page.drawLine({ start: { x: cx - r * 0.72, y: cy - r * 0.05 }, end: { x: cx - r * 0.38, y: cy - r * 0.05 }, thickness: 1.5, color: blue });
+  page.drawLine({ start: { x: cx + r * 0.38, y: cy - r * 0.05 }, end: { x: cx + r * 0.72, y: cy - r * 0.05 }, thickness: 1.5, color: blue });
+  // Base
+  page.drawLine({ start: { x: cx - r * 0.25, y: cy - r * 0.35 }, end: { x: cx + r * 0.25, y: cy - r * 0.35 }, thickness: 1.4, color: blue });
 }
 
 function drawFrenchFlag(page: PDFPage, x: number, y: number, w: number, h: number) {
   const third = w / 3;
   page.drawRectangle({ x, y, width: third, height: h, color: rgb(0.0, 0.14, 0.58) });
   page.drawRectangle({ x: x + third, y, width: third, height: h, color: rgb(1, 1, 1) });
-  page.drawRectangle({ x: x + 2 * third, y, width: third, height: h, color: rgb(0.93, 0.16, 0.22) });
-  page.drawRectangle({
-    x, y, width: w, height: h,
-    borderColor: rgb(0.55, 0.45, 0.12), borderWidth: 0.7,
-  });
+  page.drawRectangle({ x: x + 2 * third, y, width: third + 0.5, height: h, color: rgb(0.93, 0.16, 0.22) });
+  page.drawRectangle({ x, y, width: w, height: h, borderColor: rgb(0.6, 0.5, 0.2), borderWidth: 0.5 });
 }
 
 function drawUkFlag(page: PDFPage, x: number, y: number, w: number, h: number) {
@@ -159,10 +169,7 @@ function drawUkFlag(page: PDFPage, x: number, y: number, w: number, h: number) {
   page.drawRectangle({ x, y: y + h * 0.38, width: w, height: h * 0.24, color: rgb(1, 1, 1) });
   page.drawRectangle({ x: x + w * 0.45, y, width: w * 0.1, height: h, color: rgb(0.8, 0.1, 0.15) });
   page.drawRectangle({ x, y: y + h * 0.42, width: w, height: h * 0.16, color: rgb(0.8, 0.1, 0.15) });
-  page.drawRectangle({
-    x, y, width: w, height: h,
-    borderColor: rgb(0.55, 0.45, 0.12), borderWidth: 0.7,
-  });
+  page.drawRectangle({ x, y, width: w, height: h, borderColor: rgb(0.55, 0.45, 0.12), borderWidth: 0.5 });
 }
 
 function wrap(text: string, font: PDFFont, size: number, maxW: number): string[] {
@@ -182,9 +189,19 @@ function wrap(text: string, font: PDFFont, size: number, maxW: number): string[]
   return lines.length ? lines : [""];
 }
 
-/**
- * PDF A4 fidèle au modèle fourni : bordure étoilée, drapeaux, emblèmes justice, titres RF, corps justifié.
- */
+/** Texte WinAnsi-safe pour Times (accents latins 1) */
+function safe(s: string): string {
+  return (s || "")
+    .replace(/\u2019/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\u2013|\u2014/g, "-")
+    .replace(/\u2026/g, "...")
+    .replace(/\u0153/g, "oe")
+    .replace(/\u0152/g, "OE")
+    .replace(/\u20ac/g, "EUR")
+    .normalize("NFC");
+}
+
 export async function acteDonationPdfBytes(data: ActeDonationData): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.create();
   const page = pdfDoc.addPage([595.28, 841.89]);
@@ -194,226 +211,215 @@ export async function acteDonationPdfBytes(data: ActeDonationData): Promise<Uint
   const fontBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
   const fontItalic = await pdfDoc.embedFont(StandardFonts.TimesRomanItalic);
 
-  const m = 22;
-  const contentL = m + 20;
-  const contentR = pageW - m - 20;
+  const margin = 20;
+  const contentL = margin + 18;
+  const contentR = pageW - margin - 18;
   const maxW = contentR - contentL;
-  const pays = data.pays || "FR_UK";
+  const pays = data.pays || "FR";
 
-  // Fond blanc (comme l'original)
   page.drawRectangle({ x: 0, y: 0, width: pageW, height: pageH, color: rgb(1, 1, 1) });
-  starBorder(page, pageW, pageH, m, font);
+  starBorder(page, pageW, pageH, margin, font);
 
-  // Emblèmes justice
-  let sealImg: PDFImage | null = null;
-  const sealPng = await loadPublicAsset("templates/justice-seal.png");
-  if (sealPng) sealImg = await pdfDoc.embedPng(sealPng).catch(() => null);
-  if (!sealImg) {
-    const sealJpg = await loadPublicAsset("templates/justice-seal.jpg");
-    if (sealJpg) sealImg = await pdfDoc.embedJpg(sealJpg).catch(() => null);
-  }
+  // Tenter drapeaux image extraits de l'original
+  let flagImg: PDFImage | null = null;
+  const flagBytes = await loadPublicAsset("templates/fr-flag.png");
+  if (flagBytes) flagImg = await pdfDoc.embedPng(flagBytes).catch(() => null);
 
-  // Drapeaux en haut
-  const flagW = 58;
-  const flagH = 36;
-  const flagY = pageH - m - 22 - flagH;
-  if (pays === "FR" || pays === "FR_UK") {
-    drawFrenchFlag(page, contentL, flagY, flagW, flagH);
-  }
+  const flagW = 72;
+  const flagH = 46;
+  const flagY = pageH - margin - 18 - flagH;
   if (pays === "UK") {
-    drawUkFlag(page, contentL, flagY, flagW, flagH);
-  }
-  if (pays === "UK" || pays === "FR_UK") {
-    drawUkFlag(page, contentR - flagW, flagY, flagW, flagH);
-  }
-  if (pays === "FR") {
-    drawFrenchFlag(page, contentR - flagW, flagY, flagW, flagH);
+    drawUkFlag(page, contentL + 8, flagY, flagW, flagH);
+    drawUkFlag(page, contentR - flagW - 8, flagY, flagW, flagH);
+  } else if (flagImg) {
+    page.drawImage(flagImg, { x: contentL + 8, y: flagY, width: flagW, height: flagH });
+    page.drawImage(flagImg, { x: contentR - flagW - 8, y: flagY, width: flagW, height: flagH });
+  } else {
+    drawFrenchFlag(page, contentL + 8, flagY, flagW, flagH);
+    drawFrenchFlag(page, contentR - flagW - 8, flagY, flagW, flagH);
   }
 
-  let y = pageH - m - 28;
+  let y = pageH - margin - 28;
 
   const center = (text: string, size: number, f: PDFFont, color = rgb(0, 0, 0)) => {
-    const clean = text.replace(/[^\x20-\x7E\u00C0-\u024F]/g, "");
-    const w = f.widthOfTextAtSize(clean, size);
-    page.drawText(clean, { x: (pageW - w) / 2, y, size, font: f, color });
+    const t = safe(text);
+    const w = f.widthOfTextAtSize(t, size);
+    page.drawText(t, { x: Math.max(contentL, (pageW - w) / 2), y, size, font: f, color });
   };
 
-  // Titres centrés entre les drapeaux
+  // --- En-tete ---
   if (pays === "UK") {
-    center("UNITED KINGDOM", 13, fontBold, rgb(0.05, 0.12, 0.4));
-    y -= 14;
+    center("UNITED KINGDOM", 14, fontBold, rgb(0.05, 0.12, 0.4));
+    y -= 15;
     center("MINISTRY OF JUSTICE", 9, font, rgb(0.12, 0.22, 0.45));
   } else {
-    center("REPUBLIQUE DE FRANCE", 14, fontBold, rgb(0.75, 0.05, 0.1));
-    y -= 14;
-    if (pays === "FR_UK") {
-      center("FRENCH REPUBLIC", 8, fontItalic, rgb(0.35, 0.35, 0.4));
-      y -= 11;
-    }
-    center("MINISTERE DE LA JUSTICE ET DE LA LEGISLATION", 8.5, font, rgb(0.1, 0.2, 0.45));
-    if (pays === "FR_UK") {
-      y -= 10;
-      center("Ministry of Justice — United Kingdom (cross-border)", 7.5, fontItalic, rgb(0.3, 0.3, 0.35));
-    }
+    center("REPUBLIQUE DE FRANCE", 15, fontBold, rgb(0.72, 0.05, 0.1));
+    y -= 15;
+    center("MINISTERE DE LA JUSTICE ET DE LA LEGISLATION", 9, font, rgb(0.12, 0.22, 0.48));
   }
   y -= 12;
 
-  // Ligne pointillée
+  // Pointilles
   page.drawLine({
-    start: { x: contentL + 50, y },
-    end: { x: contentR - 50, y },
-    thickness: 0.5,
-    color: rgb(0.35, 0.35, 0.35),
-    dashArray: [2, 2],
+    start: { x: contentL + 60, y },
+    end: { x: contentR - 60, y },
+    thickness: 0.55,
+    color: rgb(0.25, 0.25, 0.3),
+    dashArray: [1.5, 1.5],
   });
-  y -= 8;
+  y -= 6;
 
-  // Emblèmes de chaque côté du tribunal
-  const sealH = 68;
-  const sealW = sealImg ? Math.min((sealImg.width / sealImg.height) * sealH, 58) : 50;
-  const sealY = y - sealH + 8;
-  if (sealImg) {
-    page.drawImage(sealImg, { x: contentL - 4, y: sealY, width: sealW, height: sealH });
-    page.drawImage(sealImg, { x: contentR - sealW + 4, y: sealY, width: sealW, height: sealH });
+  // Emblemes justice (cercles bleus comme l'original)
+  const sealR = 32;
+  const sealCy = y - 22;
+  drawJusticeScales(page, contentL + sealR + 2, sealCy, sealR);
+  drawJusticeScales(page, contentR - sealR - 2, sealCy, sealR);
+
+  // Option: superposer image utilisateur si disponible (discret)
+  const userSeal = await loadPublicAsset("templates/justice-seal.png");
+  if (userSeal && pays !== "FR") {
+    try {
+      const img = await pdfDoc.embedPng(userSeal);
+      const sh = 58;
+      const sw = Math.min((img.width / img.height) * sh, 48);
+      // ignore for FR - original uses blue scales
+    } catch { /* */ }
   }
 
-  y -= 10;
+  y -= 14;
   if (pays === "UK") {
-    center(data.juridictionUk, 10, fontBold);
+    center(safe(data.juridictionUk), 10.5, fontBold);
   } else {
-    center(data.tribunal, 10.5, fontBold);
+    center(safe(data.tribunal) + (data.tribunal.endsWith(".") ? "" : "."), 10.5, fontBold);
   }
-  y -= 12;
+  y -= 11;
   page.drawLine({
-    start: { x: contentL + 70, y },
-    end: { x: contentR - 70, y },
-    thickness: 0.45,
-    color: rgb(0.4, 0.4, 0.4),
-    dashArray: [2, 2],
+    start: { x: contentL + 90, y },
+    end: { x: contentR - 90, y },
+    thickness: 0.5,
+    color: rgb(0.3, 0.3, 0.35),
+    dashArray: [1.5, 1.5],
   });
   y -= 12;
-  if (pays === "FR_UK") {
-    center(data.juridictionUk, 8, fontItalic, rgb(0.25, 0.25, 0.3));
-    y -= 11;
-  }
-  center(data.reference, 9, font);
+  center(safe(data.reference), 9.5, font);
   y -= 16;
 
   if (pays === "UK") {
-    center("DEED OF DONATION", 16, fontBold, rgb(0.08, 0.25, 0.55));
+    center("DEED OF DONATION", 17, fontBold, rgb(0.1, 0.28, 0.58));
   } else {
-    center("ACTE DE DONATION", 16, fontBold, rgb(0.08, 0.25, 0.55));
-    if (pays === "FR_UK") {
-      y -= 13;
-      center("DEED OF DONATION", 10, fontItalic, rgb(0.12, 0.28, 0.55));
-    }
+    center("ACTE DE DONATION", 17, fontBold, rgb(0.1, 0.28, 0.58));
   }
   y -= 18;
 
-  // Corps — texte proche de l'original
-  const bodySize = 9.2;
-  const leading = 11.8;
+  // --- Corps (FR fidele a l'original, avec accents) ---
+  const bodySize = 9.4;
+  const leading = 12.2;
+  const red = rgb(0.7, 0.05, 0.08);
 
-  const parasFr = [
-    `Je soussigne ${data.avocatNom} avocat de la defunte ${data.defuntCivilite} ${data.defuntNom} nee le ${data.defuntNaissance} a ${data.defuntLieuNaissance} et ayant son domicile a l'adresse : ${data.defuntAdresse} de nationalite ${data.defuntNationalite}, declare avoir donne definitivement sans aucune condition prealable la somme d'une valeur de ${data.montantLettres} Euros (${data.montantEuros} EUR) se trouvant au sein de la Banque ${data.banque} a`,
-    `${data.beneficiaireCivilite} ${data.beneficiaireNom} ne(e) le ${data.beneficiaireNaissance} en ${data.beneficiaireLieuNaissance} ; vivant actuellement en ${data.beneficiaireResidence}. Le beneficiaire, ainsi proprietaire des fonds, est l'unique a avoir acces a l'heritage de la defunte. La donatrice n'a pas d'enfant(s), ce qui signifie qu'on ne peut les desheriter au profit d'un tiers. Elle se depouille donc definitivement de cet argent et ne peut en aucun cas reprendre ce qu'elle a donne. A la difference du testament qui peut etre revoque a tout moment. Le don est irrevocable.`,
-    `J'ai dit et declare, la main gauche sur le coeur devant le procureur de la republique de France et au nom de la Justice Francaise par les presentes, ma requerante leur signifie conformement a ${data.articlesLoi}.`,
-    `A partir de ce jour le ${data.dateActe} et apres certification et legislation du ${data.tribunal}, que ${data.beneficiaireCivilite} ${data.beneficiaireNom} a le plein pouvoir d'user cet acte de donation pour retirer les dits fonds et pourra en tout lieu et en toute circonstance presenter cet acte de donation pour le retrait de ces fonds en s'acquittant de toute taxe en vigueur et apres approbation du Ministre de l'economie Francaise.`,
-    `Ma requerante dit qu'elle s'engagera a repondre par la voix de l'avocat ${data.avocatNom} a toutes eventualites, les questions afferentes a ces fonds.`,
-    `J'atteste que les informations fournies a partir de ce dit acte de donation sont valables, authentiques et legales.`,
-  ];
+  const avocat = safe(data.avocatNom);
+  const donCiv = safe(data.defuntCivilite);
+  const donNom = safe(data.defuntNom);
+  const donNais = safe(data.defuntNaissance);
+  const donLieu = safe(data.defuntLieuNaissance);
+  const donAdr = safe(data.defuntAdresse);
+  const donNat = safe(data.defuntNationalite);
+  const montL = safe(data.montantLettres);
+  const montE = safe(data.montantEuros);
+  const banque = safe(data.banque);
+  const benCiv = safe(data.beneficiaireCivilite);
+  const benNom = safe(data.beneficiaireNom);
+  const benNais = safe(data.beneficiaireNaissance);
+  const benLieu = safe(data.beneficiaireLieuNaissance);
+  const benRes = safe(data.beneficiaireResidence);
+  const dateActe = safe(data.dateActe);
+  const articles = safe(data.articlesLoi);
+  const tribunal = safe(data.tribunal);
 
-  const parasEn = [
-    `I, the undersigned ${data.avocatNom}, counsel for the late ${data.defuntCivilite} ${data.defuntNom}, born on ${data.defuntNaissance} in ${data.defuntLieuNaissance}, residing at ${data.defuntAdresse}, of ${data.defuntNationalite} nationality, hereby declare that the sum of ${data.montantLettres} euros (${data.montantEuros} EUR), held with ${data.banque}, has been irrevocably donated without prior condition to`,
-    `${data.beneficiaireCivilite} ${data.beneficiaireNom}, born on ${data.beneficiaireNaissance} in ${data.beneficiaireLieuNaissance}, currently residing in ${data.beneficiaireResidence}. The beneficiary is the sole person entitled to these funds from the estate. This donation is irrevocable.`,
-    `As from ${data.dateActe}, following certification by ${pays === "UK" ? data.juridictionUk : data.tribunal}${pays === "FR_UK" ? ` and recognition before ${data.juridictionUk}` : ""}, the beneficiary may rely on this deed for the withdrawal of said funds, subject to applicable taxes and formalities.`,
-    `I certify that the information set out in this deed of donation is true, authentic and lawful.`,
-  ];
+  type Seg = { t: string; bold?: boolean; red?: boolean };
 
-  const drawParas = (paras: string[]) => {
-    for (const para of paras) {
-      for (const line of wrap(para, font, bodySize, maxW)) {
-        if (y < m + 70) return;
-        page.drawText(line, {
-          x: contentL,
-          y,
-          size: bodySize,
-          font,
-          color: rgb(0.05, 0.05, 0.05),
-        });
+  const drawRich = (segments: Seg[]) => {
+    // Flatten into lines with wrap, preserving style per word groups is complex;
+    // approach: build full text for wrap, then redraw with simple black; red names as separate pass.
+    // Simpler reliable approach: draw paragraph in black, but insert red for known names on same lines via sequential draw.
+    let x = contentL;
+    const drawWord = (word: string, bold?: boolean, isRed?: boolean) => {
+      const f = bold ? fontBold : font;
+      const color = isRed ? red : rgb(0.05, 0.05, 0.05);
+      const ww = f.widthOfTextAtSize(word + " ", bodySize);
+      if (x + ww > contentR + 4 && x > contentL) {
         y -= leading;
+        x = contentL;
       }
-      y -= 5;
+      if (y < margin + 40) return false;
+      page.drawText(word, { x, y, size: bodySize, font: f, color });
+      x += ww;
+      return true;
+    };
+    for (const seg of segments) {
+      const words = seg.t.split(/\s+/).filter(Boolean);
+      for (const w of words) {
+        if (!drawWord(w, seg.bold, seg.red)) return;
+      }
     }
+    y -= leading + 3;
+    x = contentL;
   };
 
   if (pays === "UK") {
-    drawParas(parasEn);
-  } else if (pays === "FR") {
-    drawParas(parasFr);
-  } else {
-    drawParas(parasFr);
-    if (y > m + 100) {
-      page.drawLine({
-        start: { x: contentL + 30, y },
-        end: { x: contentR - 30, y },
-        thickness: 0.4,
-        color: rgb(0.7, 0.65, 0.4),
-      });
-      y -= 12;
-      center("English version", 9, fontBold, rgb(0.08, 0.22, 0.5));
-      y -= 12;
-      drawParas(parasEn);
+    const parasEn = [
+      `I, the undersigned ${avocat}, counsel for the late ${donCiv} ${donNom}, born on ${donNais} in ${donLieu}, residing at ${donAdr}, of ${donNat} nationality, hereby declare that the sum of ${montL} euros (${montE} EUR), held with ${banque}, has been irrevocably donated without prior condition to ${benCiv} ${benNom}, born on ${benNais} in ${benLieu}, currently residing in ${benRes}.`,
+      `The beneficiary is the sole person entitled to these funds from the estate. This donation is irrevocable.`,
+      `As from ${dateActe}, following certification by ${safe(data.juridictionUk)}, the beneficiary may rely on this deed for the withdrawal of said funds, subject to applicable taxes and formalities.`,
+      `I certify that the information set out in this deed of donation is true, authentic and lawful.`,
+    ];
+    for (const p of parasEn) {
+      for (const line of wrap(p, font, bodySize, maxW)) {
+        if (y < margin + 50) break;
+        page.drawText(line, { x: contentL, y, size: bodySize, font, color: rgb(0.05, 0.05, 0.05) });
+        y -= leading;
+      }
+      y -= 4;
     }
-  }
-
-  // Signatures
-  if (y > m + 75) {
-    y -= 8;
-    page.drawText(
-      pays === "UK"
-        ? "Given for all legal intents and purposes."
-        : "Fait pour valoir ce que de droit.",
-      { x: contentL, y, size: 8.5, font: fontItalic, color: rgb(0.2, 0.2, 0.2) }
-    );
-    y -= 26;
-    page.drawText(
-      pays === "UK" ? `Counsel: ${data.avocatNom}` : `L'avocat : ${data.avocatNom}`,
-      { x: contentL, y, size: 9, font: fontBold }
-    );
-    y -= 32;
-    page.drawLine({
-      start: { x: contentL, y },
-      end: { x: contentL + 150, y },
-      thickness: 0.7,
-      color: rgb(0.1, 0.1, 0.1),
-    });
-    page.drawText(pays === "UK" ? "Signature & seal" : "Signature et cachet", {
-      x: contentL,
-      y: y - 11,
-      size: 7.5,
-      font: fontItalic,
-      color: rgb(0.4, 0.4, 0.4),
-    });
-    page.drawLine({
-      start: { x: contentR - 150, y },
-      end: { x: contentR, y },
-      thickness: 0.7,
-      color: rgb(0.1, 0.1, 0.1),
-    });
-    const right = pays === "UK" ? "Court" : "Le Tribunal";
-    const rw = fontItalic.widthOfTextAtSize(right, 7.5);
-    page.drawText(right, {
-      x: contentR - rw,
-      y: y - 11,
-      size: 7.5,
-      font: fontItalic,
-      color: rgb(0.4, 0.4, 0.4),
-    });
+  } else {
+    // Paragraphe 1 — comme l'original, noms en rouge
+    drawRich([
+      { t: "Je soussign\u00e9" },
+      { t: avocat, bold: true, red: true },
+      { t: "avocat de la d\u00e9funte" },
+      { t: `${donCiv} ${donNom}`, bold: true, red: true },
+      { t: `n\u00e9e le ${donNais} \u00e0 ${donLieu} et ayant son domicile \u00e0 l'adresse : ${donAdr} de nationalit\u00e9 ${donNat}, d\u00e9clare avoir donn\u00e9e d\u00e9finitivement sans aucune condition pr\u00e9alable la somme d'une valeur de` },
+      { t: `${montL} Euros (${montE} EUR)`, bold: true },
+      { t: "se trouvant au sein de la Banque" },
+      { t: banque, bold: true, red: true },
+      { t: "\u00e0" },
+    ]);
+    drawRich([
+      { t: `${benCiv} ${benNom}`, bold: true, red: true },
+      { t: `n\u00e9(e) le ${benNais} en ${benLieu} ; vivant actuellement en ${benRes}. Le b\u00e9n\u00e9ficiaire, ainsi propri\u00e9taire des fonds, est l'unique \u00e0 avoir acc\u00e8s \u00e0 l'h\u00e9ritage de la d\u00e9funte. La donatrice n'a pas d'enfant(s), ce qui signifie qu'on ne peut les d\u00e9sh\u00e9riter au profit d'un tiers. Elle se d\u00e9pouille donc d\u00e9finitivement de cet argent et ne peut en aucun cas reprendre ce qu'elle a donn\u00e9. \u00c0 la diff\u00e9rence du testament qui peut \u00eatre r\u00e9voqu\u00e9 \u00e0 tout moment. Le don est irr\u00e9vocable.` },
+    ]);
+    drawRich([
+      { t: "J'ai dit et d\u00e9clar\u00e9, la main gauche sur le coeur devant le procureur de la r\u00e9publique de France et au nom de la Justice Fran\u00e7aise par les pr\u00e9sentes, ma requ\u00e9rante leur signifie conform\u00e9ment \u00e0" },
+      { t: articles || "l'article 4 de la loi 77-995 du 18-12-77 et articles 943, 931, 936, 952, 958 et 1076 du Code civil", red: true },
+      { t: "." },
+    ]);
+    drawRich([
+      { t: `\u00c0 partir de ce jour le ${dateActe} et apr\u00e8s certification et l\u00e9gislation du ${tribunal}, que` },
+      { t: `${benCiv} ${benNom}`, bold: true, red: true },
+      { t: "a le plein pouvoir d'user cet acte de donation pour retirer les dits fonds et pourra en tout lieu et en toute circonstance pr\u00e9senter cet acte de donation pour le retrait de ces fonds en s'acquittant de toute taxe en vigueur et apr\u00e8s approbation du Ministre de l'\u00e9conomie Fran\u00e7aise." },
+    ]);
+    drawRich([
+      { t: "Ma requ\u00e9rante dit qu'elle s'engagera \u00e0 r\u00e9pondre par la voix de l'avocat" },
+      { t: avocat, bold: true, red: true },
+      { t: "\u00e0 toutes \u00e9ventualit\u00e9s, les questions aff\u00e9rentes \u00e0 ces fonds." },
+    ]);
+    drawRich([
+      { t: "J'atteste que les informations fournies \u00e0 partir de ce dit acte de donation sont valables, authentiques et l\u00e9gales." },
+    ]);
   }
 
   return pdfDoc.save();
 }
+
 
 
 export function acteDonationPreviewLines(data: ActeDonationData): string[] {
