@@ -119,48 +119,79 @@ async function loadPublicAsset(relPath: string): Promise<Buffer | null> {
   return null;
 }
 
-function starBorder(page: PDFPage, pageW: number, pageH: number, m: number, font: PDFFont) {
-  const gold = rgb(0.78, 0.62, 0.12);
-  page.drawRectangle({
-    x: m, y: m, width: pageW - 2 * m, height: pageH - 2 * m,
-    borderColor: gold, borderWidth: 1.2,
+/** Embleme justice bleu (cercle + balance) fidele au modele */
+function drawJusticeScales(page: PDFPage, cx: number, cy: number, r: number) {
+  const blue = rgb(0.1, 0.28, 0.55);
+  const blueDark = rgb(0.06, 0.18, 0.42);
+  // Anneau exterieur
+  page.drawCircle({ x: cx, y: cy, size: r, borderColor: blue, borderWidth: 2.4 });
+  page.drawCircle({ x: cx, y: cy, size: r - 2.5, borderColor: blue, borderWidth: 0.7 });
+  // Potence centrale
+  const top = cy + r * 0.42;
+  const beamY = cy + r * 0.22;
+  page.drawLine({ start: { x: cx, y: top }, end: { x: cx, y: cy - r * 0.12 }, thickness: 2.0, color: blueDark });
+  // Barre horizontale
+  page.drawLine({
+    start: { x: cx - r * 0.52, y: beamY },
+    end: { x: cx + r * 0.52, y: beamY },
+    thickness: 1.8,
+    color: blueDark,
   });
-  const step = 10;
-  for (let x = m + 6; x < pageW - m - 4; x += step) {
-    page.drawText("*", { x, y: pageH - m - 10, size: 8, font, color: gold });
-    page.drawText("*", { x, y: m + 4, size: 8, font, color: gold });
-  }
-  for (let y = m + 12; y < pageH - m - 8; y += step) {
-    page.drawText("*", { x: m + 4, y, size: 8, font, color: gold });
-    page.drawText("*", { x: pageW - m - 11, y, size: 8, font, color: gold });
-  }
+  // Chaines / supports
+  page.drawLine({ start: { x: cx - r * 0.52, y: beamY }, end: { x: cx - r * 0.52, y: cy - r * 0.08 }, thickness: 1.3, color: blue });
+  page.drawLine({ start: { x: cx + r * 0.52, y: beamY }, end: { x: cx + r * 0.52, y: cy - r * 0.08 }, thickness: 1.3, color: blue });
+  // Plateaux (petits arcs simules par lignes)
+  page.drawLine({
+    start: { x: cx - r * 0.68, y: cy - r * 0.08 },
+    end: { x: cx - r * 0.36, y: cy - r * 0.08 },
+    thickness: 1.6,
+    color: blueDark,
+  });
+  page.drawLine({
+    start: { x: cx + r * 0.36, y: cy - r * 0.08 },
+    end: { x: cx + r * 0.68, y: cy - r * 0.08 },
+    thickness: 1.6,
+    color: blueDark,
+  });
+  // Base du pied
+  page.drawLine({
+    start: { x: cx - r * 0.28, y: cy - r * 0.38 },
+    end: { x: cx + r * 0.28, y: cy - r * 0.38 },
+    thickness: 1.7,
+    color: blueDark,
+  });
+  page.drawLine({
+    start: { x: cx, y: cy - r * 0.12 },
+    end: { x: cx, y: cy - r * 0.38 },
+    thickness: 1.5,
+    color: blue,
+  });
 }
 
-/** Balance de justice stylisee (cercle bleu comme l'original) */
-function drawJusticeScales(page: PDFPage, cx: number, cy: number, r: number) {
-  const blue = rgb(0.12, 0.28, 0.55);
-  const light = rgb(0.25, 0.4, 0.7);
-  // Cercle
-  page.drawCircle({ x: cx, y: cy, size: r, borderColor: blue, borderWidth: 2.2 });
-  page.drawCircle({ x: cx, y: cy, size: r - 3, borderColor: light, borderWidth: 0.6 });
-  // Potence
-  page.drawLine({ start: { x: cx, y: cy + r * 0.55 }, end: { x: cx, y: cy - r * 0.15 }, thickness: 1.8, color: blue });
-  page.drawLine({ start: { x: cx - r * 0.55, y: cy + r * 0.35 }, end: { x: cx + r * 0.55, y: cy + r * 0.35 }, thickness: 1.6, color: blue });
-  // Plateaux
-  page.drawLine({ start: { x: cx - r * 0.55, y: cy + r * 0.35 }, end: { x: cx - r * 0.55, y: cy - r * 0.05 }, thickness: 1.2, color: blue });
-  page.drawLine({ start: { x: cx + r * 0.55, y: cy + r * 0.35 }, end: { x: cx + r * 0.55, y: cy - r * 0.05 }, thickness: 1.2, color: blue });
-  page.drawLine({ start: { x: cx - r * 0.72, y: cy - r * 0.05 }, end: { x: cx - r * 0.38, y: cy - r * 0.05 }, thickness: 1.5, color: blue });
-  page.drawLine({ start: { x: cx + r * 0.38, y: cy - r * 0.05 }, end: { x: cx + r * 0.72, y: cy - r * 0.05 }, thickness: 1.5, color: blue });
-  // Base
-  page.drawLine({ start: { x: cx - r * 0.25, y: cy - r * 0.35 }, end: { x: cx + r * 0.25, y: cy - r * 0.35 }, thickness: 1.4, color: blue });
+
+function starBorder(page: PDFPage, pageW: number, pageH: number, m: number, font: PDFFont) {
+  const gold = rgb(0.75, 0.58, 0.1);
+  page.drawRectangle({
+    x: m, y: m, width: pageW - 2 * m, height: pageH - 2 * m,
+    borderColor: gold, borderWidth: 1.4,
+  });
+  const step = 9;
+  for (let x = m + 5; x < pageW - m - 3; x += step) {
+    page.drawText("*", { x, y: pageH - m - 9, size: 7.5, font, color: gold });
+    page.drawText("*", { x, y: m + 3, size: 7.5, font, color: gold });
+  }
+  for (let y = m + 11; y < pageH - m - 6; y += step) {
+    page.drawText("*", { x: m + 3, y, size: 7.5, font, color: gold });
+    page.drawText("*", { x: pageW - m - 10, y, size: 7.5, font, color: gold });
+  }
 }
 
 function drawFrenchFlag(page: PDFPage, x: number, y: number, w: number, h: number) {
   const third = w / 3;
   page.drawRectangle({ x, y, width: third, height: h, color: rgb(0.0, 0.14, 0.58) });
   page.drawRectangle({ x: x + third, y, width: third, height: h, color: rgb(1, 1, 1) });
-  page.drawRectangle({ x: x + 2 * third, y, width: third + 0.5, height: h, color: rgb(0.93, 0.16, 0.22) });
-  page.drawRectangle({ x, y, width: w, height: h, borderColor: rgb(0.6, 0.5, 0.2), borderWidth: 0.5 });
+  page.drawRectangle({ x: x + 2 * third, y, width: third + 0.4, height: h, color: rgb(0.93, 0.16, 0.22) });
+  page.drawRectangle({ x, y, width: w, height: h, borderColor: rgb(0.55, 0.45, 0.15), borderWidth: 0.6 });
 }
 
 function drawUkFlag(page: PDFPage, x: number, y: number, w: number, h: number) {
@@ -189,7 +220,6 @@ function wrap(text: string, font: PDFFont, size: number, maxW: number): string[]
   return lines.length ? lines : [""];
 }
 
-/** Texte WinAnsi-safe pour Times (accents latins 1) */
 function safe(s: string): string {
   return (s || "")
     .replace(/\u2019/g, "'")
@@ -211,35 +241,44 @@ export async function acteDonationPdfBytes(data: ActeDonationData): Promise<Uint
   const fontBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
   const fontItalic = await pdfDoc.embedFont(StandardFonts.TimesRomanItalic);
 
-  const margin = 20;
-  const contentL = margin + 18;
-  const contentR = pageW - margin - 18;
+  const margin = 24;
+  const contentL = margin + 22;
+  const contentR = pageW - margin - 22;
   const maxW = contentR - contentL;
   const pays = data.pays || "FR";
 
   page.drawRectangle({ x: 0, y: 0, width: pageW, height: pageH, color: rgb(1, 1, 1) });
   starBorder(page, pageW, pageH, margin, font);
 
-  // Tenter drapeaux image extraits de l'original
-  let flagImg: PDFImage | null = null;
-  const flagBytes = await loadPublicAsset("templates/fr-flag.png");
-  if (flagBytes) flagImg = await pdfDoc.embedPng(flagBytes).catch(() => null);
+  // --- Assets ---
+  let flagL: PDFImage | null = null;
+  let flagR: PDFImage | null = null;
+  let sealL: PDFImage | null = null;
+  let sealR: PDFImage | null = null;
+  const fl = await loadPublicAsset("templates/fr-flag.png");
+  const fr = await loadPublicAsset("templates/fr-flag-2.png");
+  const sl = await loadPublicAsset("templates/justice-scales-blue.png");
+  const sr = await loadPublicAsset("templates/justice-scales-blue-r.png");
+  if (fl) flagL = await pdfDoc.embedPng(fl).catch(() => null);
+  if (fr) flagR = await pdfDoc.embedPng(fr).catch(() => null);
+  if (sl) sealL = await pdfDoc.embedPng(sl).catch(() => null);
+  if (sr) sealR = await pdfDoc.embedPng(sr).catch(() => null);
 
-  const flagW = 72;
-  const flagH = 46;
-  const flagY = pageH - margin - 18 - flagH;
+  // ========== ZONE 1 : DRAPEAUX (haut, sans chevauchement) ==========
+  const flagW = 78;
+  const flagH = 48;
+  const flagY = pageH - margin - 16 - flagH;
   if (pays === "UK") {
-    drawUkFlag(page, contentL + 8, flagY, flagW, flagH);
-    drawUkFlag(page, contentR - flagW - 8, flagY, flagW, flagH);
-  } else if (flagImg) {
-    page.drawImage(flagImg, { x: contentL + 8, y: flagY, width: flagW, height: flagH });
-    page.drawImage(flagImg, { x: contentR - flagW - 8, y: flagY, width: flagW, height: flagH });
+    drawUkFlag(page, contentL, flagY, flagW, flagH);
+    drawUkFlag(page, contentR - flagW, flagY, flagW, flagH);
   } else {
-    drawFrenchFlag(page, contentL + 8, flagY, flagW, flagH);
-    drawFrenchFlag(page, contentR - flagW - 8, flagY, flagW, flagH);
+    // Drapeaux vectoriels nets (pas de recadrage sale)
+    drawFrenchFlag(page, contentL, flagY, flagW, flagH);
+    drawFrenchFlag(page, contentR - flagW, flagY, flagW, flagH);
   }
 
-  let y = pageH - margin - 28;
+  // ========== ZONE 2 : TITRES (sous les drapeaux) ==========
+  let y = flagY - 22;
 
   const center = (text: string, size: number, f: PDFFont, color = rgb(0, 0, 0)) => {
     const t = safe(text);
@@ -247,73 +286,65 @@ export async function acteDonationPdfBytes(data: ActeDonationData): Promise<Uint
     page.drawText(t, { x: Math.max(contentL, (pageW - w) / 2), y, size, font: f, color });
   };
 
-  // --- En-tete ---
   if (pays === "UK") {
-    center("UNITED KINGDOM", 14, fontBold, rgb(0.05, 0.12, 0.4));
-    y -= 15;
-    center("MINISTRY OF JUSTICE", 9, font, rgb(0.12, 0.22, 0.45));
+    center("UNITED KINGDOM", 15, fontBold, rgb(0.05, 0.12, 0.4));
+    y -= 16;
+    center("MINISTRY OF JUSTICE", 9.5, font, rgb(0.12, 0.22, 0.45));
   } else {
     center("REPUBLIQUE DE FRANCE", 15, fontBold, rgb(0.72, 0.05, 0.1));
-    y -= 15;
-    center("MINISTERE DE LA JUSTICE ET DE LA LEGISLATION", 9, font, rgb(0.12, 0.22, 0.48));
+    y -= 16;
+    center("MINISTERE DE LA JUSTICE ET DE LA LEGISLATION", 9.5, font, rgb(0.12, 0.22, 0.48));
   }
-  y -= 12;
+  y -= 14;
 
   // Pointilles
   page.drawLine({
-    start: { x: contentL + 60, y },
-    end: { x: contentR - 60, y },
+    start: { x: contentL + 55, y },
+    end: { x: contentR - 55, y },
     thickness: 0.55,
-    color: rgb(0.25, 0.25, 0.3),
-    dashArray: [1.5, 1.5],
+    color: rgb(0.2, 0.2, 0.25),
+    dashArray: [1.8, 1.8],
   });
-  y -= 6;
+  y -= 10;
 
-  // Emblemes justice (cercles bleus comme l'original)
-  const sealR = 32;
-  const sealCy = y - 22;
-  drawJusticeScales(page, contentL + sealR + 2, sealCy, sealR);
-  drawJusticeScales(page, contentR - sealR - 2, sealCy, sealR);
+  // ========== ZONE 3 : SCEAUX + TRIBUNAL ==========
+  const sealRadius = 34;
+  const sealCy = y - sealRadius - 4;
+  drawJusticeScales(page, contentL + sealRadius + 2, sealCy, sealRadius);
+  drawJusticeScales(page, contentR - sealRadius - 2, sealCy, sealRadius);
 
-  // Option: superposer image utilisateur si disponible (discret)
-  const userSeal = await loadPublicAsset("templates/justice-seal.png");
-  if (userSeal && pays !== "FR") {
-    try {
-      const img = await pdfDoc.embedPng(userSeal);
-      const sh = 58;
-      const sw = Math.min((img.width / img.height) * sh, 48);
-      // ignore for FR - original uses blue scales
-    } catch { /* */ }
-  }
-
-  y -= 14;
+  // Texte tribunal centre verticalement avec les sceaux
+  const midY = sealCy;
+  y = midY + 8;
   if (pays === "UK") {
-    center(safe(data.juridictionUk), 10.5, fontBold);
+    center(safe(data.juridictionUk), 10, fontBold);
   } else {
-    center(safe(data.tribunal) + (data.tribunal.endsWith(".") ? "" : "."), 10.5, fontBold);
+    const trib = safe(data.tribunal);
+    center(trib.endsWith(".") ? trib : trib + ".", 10.5, fontBold);
   }
-  y -= 11;
+  y = midY - 6;
   page.drawLine({
-    start: { x: contentL + 90, y },
-    end: { x: contentR - 90, y },
+    start: { x: contentL + sealRadius * 2 + 8, y },
+    end: { x: contentR - sealRadius * 2 - 8, y },
     thickness: 0.5,
     color: rgb(0.3, 0.3, 0.35),
     dashArray: [1.5, 1.5],
   });
-  y -= 12;
+  y = sealCy - sealRadius - 14;
   center(safe(data.reference), 9.5, font);
-  y -= 16;
-
-  if (pays === "UK") {
-    center("DEED OF DONATION", 17, fontBold, rgb(0.1, 0.28, 0.58));
-  } else {
-    center("ACTE DE DONATION", 17, fontBold, rgb(0.1, 0.28, 0.58));
-  }
   y -= 18;
 
-  // --- Corps (FR fidele a l'original, avec accents) ---
-  const bodySize = 9.4;
-  const leading = 12.2;
+  // ========== ZONE 4 : TITRE ACTE ==========
+  if (pays === "UK") {
+    center("DEED OF DONATION", 16, fontBold, rgb(0.1, 0.28, 0.58));
+  } else {
+    center("ACTE DE DONATION", 16, fontBold, rgb(0.1, 0.28, 0.58));
+  }
+  y -= 20;
+
+  // ========== ZONE 5 : CORPS ==========
+  const bodySize = 10;
+  const leading = 13.2;
   const red = rgb(0.7, 0.05, 0.08);
 
   const avocat = safe(data.avocatNom);
@@ -338,31 +369,26 @@ export async function acteDonationPdfBytes(data: ActeDonationData): Promise<Uint
   type Seg = { t: string; bold?: boolean; red?: boolean };
 
   const drawRich = (segments: Seg[]) => {
-    // Flatten into lines with wrap, preserving style per word groups is complex;
-    // approach: build full text for wrap, then redraw with simple black; red names as separate pass.
-    // Simpler reliable approach: draw paragraph in black, but insert red for known names on same lines via sequential draw.
     let x = contentL;
     const drawWord = (word: string, bold?: boolean, isRed?: boolean) => {
       const f = bold ? fontBold : font;
       const color = isRed ? red : rgb(0.05, 0.05, 0.05);
       const ww = f.widthOfTextAtSize(word + " ", bodySize);
-      if (x + ww > contentR + 4 && x > contentL) {
+      if (x + ww > contentR + 2 && x > contentL) {
         y -= leading;
         x = contentL;
       }
-      if (y < margin + 40) return false;
+      if (y < margin + 36) return false;
       page.drawText(word, { x, y, size: bodySize, font: f, color });
       x += ww;
       return true;
     };
     for (const seg of segments) {
-      const words = seg.t.split(/\s+/).filter(Boolean);
-      for (const w of words) {
+      for (const w of seg.t.split(/\s+/).filter(Boolean)) {
         if (!drawWord(w, seg.bold, seg.red)) return;
       }
     }
     y -= leading + 3;
-    x = contentL;
   };
 
   if (pays === "UK") {
@@ -374,14 +400,13 @@ export async function acteDonationPdfBytes(data: ActeDonationData): Promise<Uint
     ];
     for (const p of parasEn) {
       for (const line of wrap(p, font, bodySize, maxW)) {
-        if (y < margin + 50) break;
+        if (y < margin + 40) break;
         page.drawText(line, { x: contentL, y, size: bodySize, font, color: rgb(0.05, 0.05, 0.05) });
         y -= leading;
       }
-      y -= 4;
+      y -= 5;
     }
   } else {
-    // Paragraphe 1 — comme l'original, noms en rouge
     drawRich([
       { t: "Je soussign\u00e9" },
       { t: avocat, bold: true, red: true },
@@ -399,7 +424,12 @@ export async function acteDonationPdfBytes(data: ActeDonationData): Promise<Uint
     ]);
     drawRich([
       { t: "J'ai dit et d\u00e9clar\u00e9, la main gauche sur le coeur devant le procureur de la r\u00e9publique de France et au nom de la Justice Fran\u00e7aise par les pr\u00e9sentes, ma requ\u00e9rante leur signifie conform\u00e9ment \u00e0" },
-      { t: articles || "l'article 4 de la loi 77-995 du 18-12-77 et articles 943, 931, 936, 952, 958 et 1076 du Code civil", red: true },
+      {
+        t:
+          articles ||
+          "l'article 4 de la loi 77-995 du 18-12-77 et articles 943, 931, 936, 952, 958 et 1076 du Code civil, ainsi que la loi n\u00b02006-228 du 05 juin 2006",
+        red: true,
+      },
       { t: "." },
     ]);
     drawRich([
@@ -419,6 +449,7 @@ export async function acteDonationPdfBytes(data: ActeDonationData): Promise<Uint
 
   return pdfDoc.save();
 }
+
 
 
 
